@@ -1,5 +1,6 @@
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { leaderboardEntry } from './leaderboard';
 import { isDocId, requireAnyStaff, requireStaff } from './staff';
 
 const MAX_NOTES_LENGTH = 500;
@@ -45,6 +46,8 @@ export const reviewSubmission = onCall<unknown, Promise<{ status: Decision }>>(a
     }
 
     const frozen = (await tx.get(db.doc(`events/${eventId}`))).get('leaderboardFrozen') === true;
+    const teamRef = db.doc(`teams/${teamId}`);
+    const current = (await tx.get(teamRef)).data() ?? {};
     // Reject keeps what the submission earned in pointsEarned, so re-approving
     // gives back that amount (a fuzzy quiz match, or points changed since).
     let points: number;
@@ -63,16 +66,16 @@ export const reviewSubmission = onCall<unknown, Promise<{ status: Decision }>>(a
       pointsAwarded: decision === 'approved' ? points : 0,
       ...(decision === 'rejected' && { pointsEarned: pointsAwarded ?? 0 }),
     });
-    tx.update(db.doc(`teams/${teamId}`), {
+    tx.update(teamRef, {
       score: FieldValue.increment(points),
       completedTaskIds: done > 0 ? FieldValue.arrayUnion(taskId) : FieldValue.arrayRemove(taskId),
       updatedAt: now,
     });
-    if (!frozen) tx.set(
-      db.doc(`leaderboard/${eventId}/entries/${teamId}`),
-      { score: FieldValue.increment(points), tasksCompleted: FieldValue.increment(done), lastUpdated: now },
-      { merge: true },
-    );
+    if (!frozen) {
+      const others = ((current.completedTaskIds ?? []) as string[]).filter((id) => id !== taskId);
+      const after = { ...current, score: (current.score ?? 0) + points, completedTaskIds: done > 0 ? [...others, taskId] : others };
+      tx.set(db.doc(`leaderboard/${eventId}/entries/${teamId}`), leaderboardEntry(after, now));
+    }
     return { status: decision };
   });
 });

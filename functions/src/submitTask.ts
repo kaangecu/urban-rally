@@ -3,6 +3,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { submissionConverter } from '../../shared/converters';
 import { checkQuizAnswer, type QuizCheck } from '../../shared/quizValidation';
+import { leaderboardEntry } from './leaderboard';
 import type { QuizAnswer, Task, TaskSubmission } from '../../shared/schema';
 
 const MAX_ANSWER_LENGTH = 200;
@@ -121,6 +122,7 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>(async (requ
     if (!check.isCorrect) return { outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false };
     // Read in the transaction, so a freeze (F6) can't land between check and write
     const frozen = (await tx.get(db.doc(`events/${eventId}`))).get('leaderboardFrozen') === true;
+    const current = (await tx.get(teamSnap.ref)).data() ?? {};
 
     const pointsAwarded = Math.floor(task.points * check.pointsMultiplier);
     const submission: TaskSubmission = {
@@ -146,16 +148,11 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>(async (requ
       updatedAt: now,
     });
     // A frozen board stays as it was; unfreezing rebuilds it from the teams
-    if (!frozen) tx.set(
-      db.doc(`leaderboard/${eventId}/entries/${teamId}`),
-      {
-        teamName: team.teamName ?? '',
-        score: FieldValue.increment(pointsAwarded),
-        tasksCompleted: FieldValue.increment(1),
-        lastUpdated: now,
-      },
-      { merge: true },
-    );
+    if (!frozen) {
+      const completedTaskIds = [...new Set([...(current.completedTaskIds ?? []), taskId])];
+      const after = { ...current, score: (current.score ?? 0) + pointsAwarded, completedTaskIds };
+      tx.set(db.doc(`leaderboard/${eventId}/entries/${teamId}`), leaderboardEntry(after, now));
+    }
     return { outcome: 'completed', pointsAwarded, isFuzzyMatch: check.isFuzzyMatch };
   });
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CONSENT_VERSION, needsConsent } from '../../../shared/legal';
 import { acceptConsent } from '../../services/consent.service';
+import { loadNewestApp } from '../../utils/appUpdate';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';
 import { TermsOfService } from '../../components/legal/TermsOfService';
@@ -24,7 +25,12 @@ export function ConsentUpdate({ acceptedVersion }: ConsentUpdateProps) {
     setError(null);
     try {
       await acceptConsent(CONSENT_VERSION);
-    } catch {
+    } catch (err) {
+      // An old app version sends old terms: load the new app and its texts
+      if ((err as { details?: { reason?: string } })?.details?.reason === 'consent-outdated') {
+        void loadNewestApp();
+        return;
+      }
       setError('Could not save. Check your connection and try again.');
       setSending(false);
     }

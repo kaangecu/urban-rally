@@ -1,6 +1,6 @@
 # Privacy policy (draft)
 
-Version: [YYYY-MM] · Applies to players of Urban Rally events
+Version: [YYYY-MM, the same string as `CONSENT_VERSION` in shared/legal.ts, which the app shows] · Applies to players of Urban Rally events
 
 ## 1. Who is responsible
 
@@ -20,7 +20,7 @@ Urban Rally ([operator name, address, privacy@…]) runs the app for the organis
 | Quiz answers, scores, completed tasks | To run the game and the leaderboard | Art. 6(1)(b) | Team score and team name stay on the event's results; your link to them is deleted after 90 days |
 | Technical data: an anonymous account id, device and browser type, error reports | To keep the app working and secure | Art. 6(1)(f) | Error reports 90 days |
 
-Your position is read only while you submit a task, never in the background. The leaderboard shows team names and scores only, never player names.
+Your position is shown on your map while the app is open and is sent to us only when you submit a task, never in the background. The leaderboard shows team names and scores only, never player names.
 
 ## 3. Who receives the data
 
@@ -28,7 +28,7 @@ Your position is read only while you submit a task, never in the background. The
 - **Google reCAPTCHA Enterprise (App Check)**: checks that requests come from the real app. [Confirm before launch.]
 - **Functional Software, Inc. (Sentry), EU region (Frankfurt)**: error reports without names or emails. [Confirm before launch.]
 - **Map tiles ([CARTO / OpenStreetMap])**: your browser loads map images from them, which shares your IP address.
-- **The organisers of your event**: they see team names, member names, submissions, photos and videos to run and review the event.
+- **The organisers of your event**: they see team names, member names, submissions with the positions sent with them, photos and videos to run and review the event.
 
 ## 4. Your rights
 
@@ -36,7 +36,7 @@ You can ask for access, correction, deletion, restriction, data portability, and
 
 ## 5. Automatic deletion
 
-Photos and videos are deleted 30 days after the event ends. Names, emails, consent records, positions and player accounts are deleted 90 days after the event ends. Database backups are kept for 30 days, so deleted data is gone from backups 30 days later.
+Photos and videos are deleted 30 days after the event ends. Names, emails, consent records, positions and player accounts are deleted 90 days after the event ends. Database backups are kept for 30 days, so deleted data is gone from backups 30 days later; if a backup is ever restored, data you deleted is deleted again. Deleted photos and videos can be recovered for 7 more days (storage soft delete). Server logs, which contain account ids and IP addresses, are kept for 30 days.
 
 ## 6. Children
 

@@ -1,3 +1,5 @@
+/// <reference types="vite-plugin-pwa/react" />
+
 /**
  * Vite Client Configuration
  * Suppress HMR WebSocket errors when using HTTPS

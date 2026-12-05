@@ -252,6 +252,8 @@ export function GameMap() {
         zoomControl={true}
       >
         <TileLayer
+          // CORS request, so the service worker caches a real response, not an opaque one (vite.config.ts)
+          crossOrigin=""
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />

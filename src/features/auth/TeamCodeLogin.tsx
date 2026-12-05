@@ -20,9 +20,7 @@ import { useAuthStore } from '../../store/authStore';
 import { joinErrorMessage, joinTeamWithCode } from '../../services/team.service';
 import { applyTenantTheme } from '../../services/tenant.service';
 import { sendEmailLink } from '../../services/emailLink';
-
-// Version of the terms and privacy texts a player accepts when joining
-const CONSENT_VERSION = '2026-10';
+import { CONSENT_VERSION } from '../../../shared/legal';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { TermsOfService } from '../../components/legal/TermsOfService';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';

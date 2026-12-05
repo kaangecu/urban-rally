@@ -169,9 +169,8 @@ export function TaskDetail() {
           onSuccess={() => {
             console.log('✅ TaskSubmission success');
             setIsSubmitting(false);
+            // TaskSubmission already put the new score in the store
             setSelectedTask(null);
-            // Refresh team data to show updated score
-            window.location.reload();
           }}
           onCancel={() => {
             console.log('❌ TaskSubmission cancelled');

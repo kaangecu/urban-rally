@@ -68,7 +68,9 @@ Migration: the dev project is reseeded (decision 7). Invites (E3) are not in v1.
 
 ## Retention (I3)
 
-The daily `retention` function counts from the event's `endDate`. After 30 days it deletes the event's photos and videos and clears `mediaPath`; after 90 days it deletes member docs, `joinAttempts` and player accounts, and clears `submittedBy` and `submittedLocation`. It stamps `mediaDeletedAt` and `memberDataDeletedAt` on the event. A staff account only loses its player claims. `deleteMyData` does the member part at once for the caller.
+The daily `retention` function counts from the event's `endDate`. After 30 days it deletes the event's photos and videos and clears `mediaPath`; after 90 days it deletes member docs, `joinAttempts` and player accounts, and clears `submittedBy` and `submittedLocation`. It stamps `mediaDeletedAt` and `memberDataDeletedAt` on the event. A staff account only loses its player claims, and a player who has since joined a later event keeps their account and one-team record. Wrong-code `joinAttempts` of players who never joined are deleted after a day. Anonymous accounts that never joined a team are not deleted yet: Identity Platform's automatic clean-up of anonymous users (a console setting, 30 days) would cover them, and is an open question in the plan doc. `deleteMyData` does the member part at once for the caller.
+
+One team per event: `joinTeam` refuses another team only at the same event, so the same phone can play a later event.
 
 ## End-to-end check
 

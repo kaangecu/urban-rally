@@ -6,7 +6,6 @@ import { QuizInput } from './QuizInput';
 import { uploadImage, uploadVideo } from '../../services/storage.service';
 import { createSubmission, verifyGPSLocation } from '../../services/submission.service';
 import { useAuthStore } from '../../store/authStore';
-import { validateQuizAnswer } from '../../utils/quizValidation';
 import { MapPin, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 
 interface TaskSubmissionProps {
@@ -188,27 +187,15 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
     setError(null);
 
     try {
-      // Phase 2: Use fuzzy matching for answer validation
-      let validationResult;
-      
-      if (task.quizCorrectAnswer !== undefined) {
-        validationResult = validateQuizAnswer(answer, task.quizCorrectAnswer, {
-          caseSensitive: false, // Case-insensitive by default
-          fuzzyThreshold: 0.65, // 65% similarity - catches most single-char typos
-          allowFuzzy: true, // Enable typo forgiveness
-          fuzzyPointsMultiplier: 0.95, // Award 95% points for close matches
-        });
-      } else {
-        // If no correct answer is set, accept any answer
-        validationResult = {
-          isCorrect: true,
-          similarity: 1.0,
-          pointsMultiplier: 1.0,
-          feedback: '✅ Answer submitted',
-          isFuzzyMatch: false,
-        };
-      }
-      
+      // Quiz answers are private to the server since C1, so the client can't
+      // check them. Until submitTask checks them (C3/C4), every answer counts.
+      const validationResult = {
+        isCorrect: true,
+        pointsMultiplier: 1.0,
+        feedback: '✅ Answer submitted',
+        isFuzzyMatch: false,
+      };
+
       // Phase 1 + 2: Calculate points based on attempt number AND fuzzy match
       const pointsMultipliers = [1.0, 0.75, 0.50]; // 100%, 75%, 50% for attempts 1, 2, 3
       const attemptMultiplier = pointsMultipliers[currentAttempt - 1] || 0.25;

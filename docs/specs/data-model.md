@@ -21,10 +21,10 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 | `tenants/{tenantId}` | `name`, `slug`, `logoUrl?`, `primaryColor`, `secondaryColor?`, `accentColor?`, `contactEmail?`, `website?`, `isActive` | staff (rules) | anyone |
 | `events/{eventId}` | `name`, `description?`, `startDate`, `endDate`, `isActive`, `maxTeams?`, `maxTeamSize?` (default 6), `mapCenter`, `mapZoom`, `mapBounds?`, `leaderboardFrozen?` | staff (rules) | anyone |
 | `tasks/{taskId}` | `eventId`, `title`, `description`, `type`, `imageUrl?`, `difficulty?`, `points`, `coordinates?`, `radius?`, `requiresPhoto`, `requiresVideo`, `requiresText`, `quizType?`, `quizOptions?`, `quizHint?`, `unlockAt?`, `expiresAt?`, `order?`, `isActive` | staff (rules) | signed-in players of the tenant |
-| `tasks/{taskId}/private/answer` | `quizCorrectAnswer: string \| number`, `acceptedAnswers?: string[]` | staff | no client (C1) |
+| `tasks/{taskId}/private/answer` | `quizCorrectAnswer: string \| number`, `quizTolerance?` (number quizzes) | staff | no client (C1) |
 | `teams/{teamId}` | `eventId`, `accessCode`, `teamName?`, `memberCount`, `score`, `completedTaskIds`, `isActive` | server (codes, score); staff (name, rules) | members, staff |
 | `teams/{teamId}/members/{uid}` | `teamId`, `displayName`, `email?`, `consentVersion`, `consentAt`, `joinedAt` | server on join; the member edits `displayName` and `email` | members of that team, staff |
-| `submissions/{teamId}_{taskId}` | `eventId`, `taskId`, `teamId`, `submittedBy` (uid), `photoUrls?`, `videoUrl?`, `textResponse?`, `submittedLocation?` (`lat`, `lng`, `accuracy`), `status`, `pointsAwarded`, `reviewedBy?`, `reviewedAt?`, `reviewNotes?`, `submittedAt` | server (`submitTask`, review) | members, staff |
+| `submissions/{teamId}_{taskId}` | `eventId`, `taskId`, `teamId`, `submittedBy` (uid), `mediaPath?` (storage path of the photo or video), `textResponse?`, `submittedLocation?` (`lat`, `lng`, `accuracy`), `status`, `pointsAwarded`, `reviewedBy?`, `reviewedAt?`, `reviewNotes?`, `submittedAt` | server (`submitTask`, review) | members, staff |
 | `leaderboard/{eventId}/entries/{teamId}` | `teamName`, `score`, `tasksCompleted`, `lastUpdated` | server | anyone |
 | `joinAttempts/{uid}` | `failures`, `windowStart`, `teamId?` | server (`joinTeam` rate limit and one team per player) | no client |
 

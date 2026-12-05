@@ -21,6 +21,8 @@ import {
 
 const PLAYER = 'player-uid';
 const STRANGER = 'stranger-uid';
+// The claims joinTeam (B1) sets on a member's token
+const TEAM_A = { teamId: 'team-a', tenantId: 'esn-berlin' };
 
 let env: RulesTestEnvironment;
 
@@ -46,16 +48,22 @@ beforeEach(async () => {
       eventId: 'welcome-week',
       quizCorrectAnswer: 'Berlin',
     });
+    await setDoc(doc(db, 'tenants/other-org'), { name: 'Other Org' });
+    await setDoc(doc(db, 'tasks/other-task'), { tenantId: 'other-org', eventId: 'other-event' });
     await setDoc(doc(db, 'teams/team-a'), {
-      uid: PLAYER,
       tenantId: 'esn-berlin',
       eventId: 'welcome-week',
       accessCode: 'TEAMA2025',
       score: 0,
       completedTaskIds: [],
     });
+    await setDoc(doc(db, 'teams/team-a/members/player-uid'), {
+      teamId: 'team-a', tenantId: 'esn-berlin', displayName: 'Ada', consentVersion: '2026-10',
+    });
+    await setDoc(doc(db, 'teams/team-a/members/teammate-uid'), {
+      teamId: 'team-a', tenantId: 'esn-berlin', displayName: 'Grace', consentVersion: '2026-10',
+    });
     await setDoc(doc(db, 'teams/team-b'), {
-      uid: 'other-player',
       tenantId: 'esn-berlin',
       eventId: 'welcome-week',
       accessCode: 'TEAMB2025',
@@ -70,8 +78,11 @@ beforeEach(async () => {
   });
 });
 
-const asPlayer = () => env.authenticatedContext(PLAYER).firestore();
+const asPlayer = () => env.authenticatedContext(PLAYER, TEAM_A).firestore();
 const asStranger = () => env.authenticatedContext(STRANGER).firestore();
+// A signed-in user who wrote claims into their own profile can't fake a token,
+// but a member of team B is a real token with another team in it
+const asTeamB = () => env.authenticatedContext('team-b-uid', { teamId: 'team-b', tenantId: 'esn-berlin' }).firestore();
 const asGuest = () => env.unauthenticatedContext().firestore();
 
 describe('content collections', () => {
@@ -80,9 +91,18 @@ describe('content collections', () => {
     await assertSucceeds(getDoc(doc(asGuest(), 'events/welcome-week')));
   });
 
-  test('tasks need a signed-in user', async () => {
+  test('tasks need a signed-in member of the same tenant', async () => {
     await assertFails(getDoc(doc(asGuest(), 'tasks/task-1')));
-    await assertSucceeds(getDoc(doc(asStranger(), 'tasks/task-1')));
+    await assertFails(getDoc(doc(asStranger(), 'tasks/task-1')));
+    await assertSucceeds(getDoc(doc(asPlayer(), 'tasks/task-1')));
+    await assertFails(getDoc(doc(asPlayer(), 'tasks/other-task')));
+  });
+
+  test('a member can list the tasks of their tenant', async () => {
+    await assertSucceeds(
+      getDocs(query(collection(asPlayer(), 'tasks'), where('tenantId', '==', 'esn-berlin')))
+    );
+    await assertFails(getDocs(collection(asPlayer(), 'tasks')));
   });
 
   test('nobody can write tenants, events or tasks from a client', async () => {
@@ -94,62 +114,77 @@ describe('content collections', () => {
 });
 
 describe('teams', () => {
-  test('a player can read their own team', async () => {
+  test('a member reads their own team', async () => {
     await assertSucceeds(getDoc(doc(asPlayer(), 'teams/team-a')));
   });
 
-  test('another team cannot be read', async () => {
+  test('a non-member is denied', async () => {
     await assertFails(getDoc(doc(asPlayer(), 'teams/team-b')));
+    await assertFails(getDoc(doc(asStranger(), 'teams/team-a')));
     await assertFails(getDoc(doc(asGuest(), 'teams/team-a')));
   });
 
   test('teams cannot be listed or looked up by access code', async () => {
-    await assertFails(getDocs(collection(asStranger(), 'teams')));
+    await assertFails(getDocs(collection(asPlayer(), 'teams')));
     await assertFails(
       getDocs(query(collection(asStranger(), 'teams'), where('accessCode', '==', 'TEAMA2025')))
     );
   });
 
-  test('a player can list only their own team', async () => {
-    await assertSucceeds(
-      getDocs(query(collection(asPlayer(), 'teams'), where('uid', '==', PLAYER)))
-    );
-  });
-
-  test('a stranger cannot take over a team by writing their uid', async () => {
-    await assertFails(updateDoc(doc(asStranger(), 'teams/team-a'), { uid: STRANGER }));
-  });
-
-  test('a player cannot hand their team to another uid', async () => {
-    await assertFails(updateDoc(doc(asPlayer(), 'teams/team-a'), { uid: STRANGER }));
-  });
-
-  test('a player cannot change their own score or completed tasks', async () => {
+  test('a member cannot change score, completed tasks or identity fields', async () => {
     const db = asPlayer();
     await assertFails(updateDoc(doc(db, 'teams/team-a'), { score: increment(1000) }));
     await assertFails(updateDoc(doc(db, 'teams/team-a'), { completedTaskIds: ['task-1'] }));
-  });
-
-  test('a player cannot change identity fields', async () => {
-    const db = asPlayer();
     await assertFails(updateDoc(doc(db, 'teams/team-a'), { accessCode: 'NEW' }));
-    await assertFails(updateDoc(doc(db, 'teams/team-a'), { tenantId: 'other' }));
-  });
-
-  test('a player can update profile fields', async () => {
-    await assertSucceeds(
-      updateDoc(doc(asPlayer(), 'teams/team-a'), {
-        teamDisplayName: 'The Explorers',
-        currentLocation: { lat: 52.52, lng: 13.405 },
-      })
-    );
+    await assertFails(updateDoc(doc(db, 'teams/team-a'), { memberCount: 1 }));
   });
 
   test('teams cannot be created or deleted from a client', async () => {
-    await assertFails(
-      setDoc(doc(asStranger(), 'teams/new-team'), { uid: STRANGER, accessCode: 'X' })
-    );
+    await assertFails(setDoc(doc(asStranger(), 'teams/new-team'), { accessCode: 'X' }));
     await assertFails(deleteDoc(doc(asPlayer(), 'teams/team-a')));
+  });
+});
+
+describe('team members', () => {
+  test('a member reads their team and its members', async () => {
+    const db = asPlayer();
+    await assertSucceeds(getDoc(doc(db, 'teams/team-a/members/teammate-uid')));
+    await assertSucceeds(getDocs(collection(db, 'teams/team-a/members')));
+  });
+
+  test("a non-member cannot read a team's members", async () => {
+    await assertFails(getDocs(collection(asTeamB(), 'teams/team-a/members')));
+    await assertFails(getDoc(doc(asStranger(), 'teams/team-a/members/player-uid')));
+  });
+
+  test('a member cannot store an email that is not a short string', async () => {
+    const own = doc(asPlayer(), 'teams/team-a/members/player-uid');
+    await assertFails(updateDoc(own, { email: { nested: true } }));
+    await assertFails(updateDoc(own, { email: 'a'.repeat(255) }));
+  });
+
+  test('a member updates only their own name and email', async () => {
+    await assertSucceeds(
+      updateDoc(doc(asPlayer(), 'teams/team-a/members/player-uid'), { displayName: 'Ada L', email: 'ada@example.com' })
+    );
+  });
+
+  test("a member can't edit another member", async () => {
+    await assertFails(updateDoc(doc(asPlayer(), 'teams/team-a/members/teammate-uid'), { displayName: 'Hacked' }));
+  });
+
+  test("a member can't change their team, consent or join time", async () => {
+    const own = doc(asPlayer(), 'teams/team-a/members/player-uid');
+    await assertFails(updateDoc(own, { teamId: 'team-b' }));
+    await assertFails(updateDoc(own, { consentVersion: 'none' }));
+    await assertFails(updateDoc(own, { displayName: '' }));
+  });
+
+  test('members are only created and deleted by the server', async () => {
+    await assertFails(
+      setDoc(doc(asTeamB(), 'teams/team-a/members/team-b-uid'), { teamId: 'team-a', displayName: 'Spy' })
+    );
+    await assertFails(deleteDoc(doc(asPlayer(), 'teams/team-a/members/teammate-uid')));
   });
 });
 
@@ -171,6 +206,10 @@ describe('submissions', () => {
     await assertFails(setDoc(doc(db, 'submissions/sub-a'), { ...pending, pointsAwarded: 50 }));
   });
 
+  test('a signed-in user without team claims cannot submit', async () => {
+    await assertFails(setDoc(doc(asStranger(), 'submissions/sub-s'), pending));
+  });
+
   test('a player cannot submit for another team or tenant', async () => {
     const db = asPlayer();
     await assertFails(setDoc(doc(db, 'submissions/sub-x'), { ...pending, teamId: 'team-b' }));
@@ -179,6 +218,7 @@ describe('submissions', () => {
 
   test("another team's submissions are private", async () => {
     await assertFails(getDoc(doc(asPlayer(), 'submissions/sub-b')));
+    await assertSucceeds(getDoc(doc(asTeamB(), 'submissions/sub-b')));
   });
 
   test('submissions cannot be edited after creation', async () => {
@@ -194,6 +234,11 @@ describe('everything else', () => {
     await assertFails(
       setDoc(doc(asPlayer(), 'leaderboard/welcome-week/entries/team-a'), { score: 9999 })
     );
+  });
+
+  test('join attempts are server-only', async () => {
+    await assertFails(getDoc(doc(asPlayer(), 'joinAttempts/player-uid')));
+    await assertFails(setDoc(doc(asPlayer(), 'joinAttempts/player-uid'), { failures: 0 }));
   });
 
   test('unknown collections are denied', async () => {

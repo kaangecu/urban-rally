@@ -23,7 +23,13 @@ export function useAuthSession() {
     const restoreTeam = async (user: User) => {
       const { claims } = await getIdTokenResult(user);
       const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
-      if (claimedTeamId && useAuthStore.getState().team?.id !== claimedTeamId) {
+      // No claim means no team the rules would let this user read (an old
+      // client's team, a player an organiser moved, a fresh email sign-in)
+      if (!claimedTeamId) {
+        if (useAuthStore.getState().team) clear();
+        return;
+      }
+      if ( useAuthStore.getState().team?.id !== claimedTeamId) {
         setRestoring(true);
         try {
           const loaded = await loadTeam(claimedTeamId);

@@ -31,7 +31,7 @@ The Controller approves these sub-processors. The Processor informs the Controll
 | Sub-processor | Service | Location |
 | --- | --- | --- |
 | Google Ireland Ltd. | Firebase hosting, database, storage, functions, authentication, App Check | EU (Frankfurt); authentication partly USA (DPF, SCCs) |
-| [Error monitoring provider] | Error reports | [EU] |
+| Functional Software, Inc. (Sentry) | Error reports without names or emails | EU (Frankfurt) |
 | [Map tile provider] | Map images (IP addresses) | [ ] |
 
 ## 7. Support

@@ -26,7 +26,7 @@ Your position is read only while you submit a task, never in the background. The
 
 - **Google Ireland Ltd. (Firebase)**: hosting, database, file storage, sign-in and sign-in emails. Database, files and functions are in Frankfurt (europe-west3). Some sign-in data may be processed in the USA under the EU-US Data Privacy Framework and standard contractual clauses.
 - **Google reCAPTCHA Enterprise (App Check)**: checks that requests come from the real app. [Confirm before launch.]
-- **[Error monitoring provider, e.g. Sentry, EU region]**: error reports without names or emails. [Confirm before launch.]
+- **Functional Software, Inc. (Sentry), EU region (Frankfurt)**: error reports without names or emails. [Confirm before launch.]
 - **Map tiles ([CARTO / OpenStreetMap])**: your browser loads map images from them, which shares your IP address.
 - **The organisers of your event**: they see team names, member names, submissions, photos and videos to run and review the event.
 
@@ -36,7 +36,7 @@ You can ask for access, correction, deletion, restriction, data portability, and
 
 ## 5. Automatic deletion
 
-Photos and videos are deleted 30 days after the event ends. Names, emails, consent records, positions and player accounts are deleted 90 days after the event ends.
+Photos and videos are deleted 30 days after the event ends. Names, emails, consent records, positions and player accounts are deleted 90 days after the event ends. Database backups are kept for 30 days, so deleted data is gone from backups 30 days later.
 
 ## 6. Children
 

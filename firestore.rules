@@ -61,7 +61,9 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() > 0
-          && request.resource.data.displayName.size() <= 50;
+          && request.resource.data.displayName.size() <= 50
+          && (!('email' in request.resource.data)
+            || (request.resource.data.email is string && request.resource.data.email.size() <= 254));
 
         allow create, delete: if false;
       }

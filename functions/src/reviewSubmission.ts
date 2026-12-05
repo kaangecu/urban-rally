@@ -39,6 +39,7 @@ export const reviewSubmission = onCall<unknown, Promise<{ status: Decision }>>(a
       return { status: decision };
     }
 
+    const frozen = (await tx.get(db.doc(`events/${eventId}`))).get('leaderboardFrozen') === true;
     let points: number;
     if (decision === 'rejected') {
       points = -(pointsAwarded ?? 0);
@@ -53,7 +54,7 @@ export const reviewSubmission = onCall<unknown, Promise<{ status: Decision }>>(a
       completedTaskIds: done > 0 ? FieldValue.arrayUnion(taskId) : FieldValue.arrayRemove(taskId),
       updatedAt: now,
     });
-    tx.set(
+    if (!frozen) tx.set(
       db.doc(`leaderboard/${eventId}/entries/${teamId}`),
       { score: FieldValue.increment(points), tasksCompleted: FieldValue.increment(done), lastUpdated: now },
       { merge: true },

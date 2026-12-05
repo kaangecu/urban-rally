@@ -19,7 +19,7 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 | Path | Fields | Written by | Read by |
 | --- | --- | --- | --- |
 | `tenants/{tenantId}` | `name`, `slug`, `logoUrl?`, `primaryColor`, `secondaryColor?`, `accentColor?`, `contactEmail?`, `website?`, `isActive` | staff (rules) | anyone |
-| `events/{eventId}` | `name`, `description?`, `startDate`, `endDate`, `isActive`, `maxTeams?`, `maxTeamSize?` (default 6), `mapCenter`, `mapZoom`, `mapBounds?`, `leaderboardFrozen?` | staff (rules) | anyone |
+| `events/{eventId}` | `name`, `description?`, `startDate`, `endDate`, `isActive`, `maxTeams?`, `maxTeamSize?` (default 6), `mapCenter`, `mapZoom`, `mapBounds?`, `isPaused?`, `leaderboardFrozen?` | staff (rules); `leaderboardFrozen` only through `setEventState` (F6) | anyone |
 | `tasks/{taskId}` | `eventId`, `title`, `description`, `type`, `imageUrl?`, `difficulty?`, `points`, `coordinates?`, `radius?`, `requiresPhoto`, `requiresVideo`, `requiresText`, `quizType?`, `quizOptions?`, `quizHint?`, `unlockAt?`, `expiresAt?`, `order?`, `isActive` | staff (rules) | signed-in players of the tenant |
 | `tasks/{taskId}/private/answer` | `quizCorrectAnswer: string \| number`, `quizTolerance?` (number quizzes) | staff | no client (C1) |
 | `teams/{teamId}` | `eventId`, `accessCode`, `teamName?`, `memberCount`, `score`, `completedTaskIds`, `isActive` | server (codes, score); staff (name, rules) | members, staff |
@@ -32,6 +32,7 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 - Submission `status` is `'approved' | 'rejected'`. Photo and video score at once and an organiser can reject later, which takes the points back (answer 3). A wrong quiz answer writes nothing.
 - The submission id `teamId_taskId` makes a second submit for the same task a no-op inside the `submitTask` transaction.
 - `accessCode` is 8 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no `0/O/1/I`). The join link is `/join/:code`.
+- While `leaderboardFrozen` is true, scores still count on the team but the entries don't move; unfreezing rebuilds them from the teams (F6).
 - Rank is not stored. The client sorts entries by `score`, then `lastUpdated`.
 
 ### Token claims

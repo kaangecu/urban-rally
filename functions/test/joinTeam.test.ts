@@ -176,4 +176,28 @@ describe('joinTeam', () => {
     );
     expect(memberships.filter((snap) => snap.exists)).toHaveLength(1);
   });
+
+  it('lets a player from an earlier event join a team at a new event', async () => {
+    const stamps = { tenantId: 'join-org', createdAt: now, updatedAt: now };
+    await db.doc('events/join-past').set({ ...stamps, name: 'Past', startDate: now, endDate: now, isActive: false, mapCenter: { lat: 52.52, lng: 13.405 }, mapZoom: 13 });
+    await seedTeam('team-past', 'PASTHHHH', { eventId: 'join-past' });
+    await seedTeam('team-next', 'NEXTJJJJ');
+    const { idToken, uid } = await signInAnonymously();
+    await getAuth(app).setCustomUserClaims(uid, { teamId: 'team-past', tenantId: 'join-org' });
+    await db.doc(`joinAttempts/${uid}`).set({ teamId: 'team-past' });
+
+    const response = await join('NEXTJJJJ', idToken);
+
+    expect(response.body.result).toMatchObject({ teamId: 'team-next', eventId: 'join-event' });
+    expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-next');
+    expect((await getAuth(app).getUser(uid)).customClaims).toMatchObject({ teamId: 'team-next' });
+  });
+
+  it('keeps the one-team record when a joined player types a wrong code', async () => {
+    await seedTeam('team-typo', 'TYPOLLLL');
+    const { idToken, uid } = await signInAnonymously();
+    await join('TYPOLLLL', idToken);
+    await join('WRONGKKK', idToken);
+    expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-typo');
+  });
 });

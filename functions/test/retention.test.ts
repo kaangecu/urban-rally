@@ -103,6 +103,46 @@ describe('runRetention', () => {
     await expect(runRetention(at(92))).resolves.not.toThrow();
     expect(await docExists(`teams/${game.teamId}`)).toBe(true);
   });
+
+  it('a player who has since joined a later event keeps their account and one-team record', async () => {
+    const game = await finishedEvent();
+    const later = await finishedEvent(at(80));
+    // The same player joined a team at the later event (joinTeam moves the claims and the record)
+    await auth.setCustomUserClaims(game.uid, { teamId: later.teamId, tenantId: TENANT });
+    await db.doc(`joinAttempts/${game.uid}`).set({ teamId: later.teamId });
+    await runRetention(at(91));
+    expect(await docExists(`teams/${game.teamId}/members/${game.uid}`)).toBe(false);
+    expect((await db.doc(`joinAttempts/${game.uid}`).get()).get('teamId')).toBe(later.teamId);
+    expect((await auth.getUser(game.uid)).customClaims).toMatchObject({ teamId: later.teamId });
+  });
+
+  it('deletes many members in one run', async () => {
+    const game = await finishedEvent();
+    const uids: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const { uid } = await signInWithClaims(auth, { teamId: game.teamId, tenantId: TENANT });
+      await db.doc(`teams/${game.teamId}/members/${uid}`).set({ ...stamps, id: uid, teamId: game.teamId, displayName: `P${i}` });
+      await db.doc(`joinAttempts/${uid}`).set({ teamId: game.teamId });
+      uids.push(uid);
+    }
+    await runRetention(at(91));
+    expect((await db.collection(`teams/${game.teamId}/members`).get()).size).toBe(0);
+    for (const uid of uids) {
+      expect(await docExists(`joinAttempts/${uid}`)).toBe(false);
+      await expect(auth.getUser(uid)).rejects.toThrow();
+    }
+  });
+
+  it('deletes wrong-code records of players who never joined, after a day', async () => {
+    const run = at(91);
+    await db.doc('joinAttempts/never-joined-old').set({ failures: 2, windowStart: run.getTime() - 2 * DAY });
+    await db.doc('joinAttempts/never-joined-new').set({ failures: 1, windowStart: run.getTime() - 60_000 });
+    await db.doc('joinAttempts/joined-with-failures').set({ failures: 1, windowStart: run.getTime() - 2 * DAY, teamId: 'some-team' });
+    await runRetention(run);
+    expect(await docExists('joinAttempts/never-joined-old')).toBe(false);
+    expect(await docExists('joinAttempts/never-joined-new')).toBe(true);
+    expect(await docExists('joinAttempts/joined-with-failures')).toBe(true);
+  });
 });
 
 describe('deleteMyData', () => {

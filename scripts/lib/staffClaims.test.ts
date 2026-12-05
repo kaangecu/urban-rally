@@ -50,6 +50,11 @@ describe('staffClaimsFor', () => {
     expect(staffClaimsFor(user, 'esn-berlin', null)).toEqual({ teamId: 't1' });
   });
 
+  it('refuses to remove staff of another tenant', () => {
+    const user = { emailVerified: true, customClaims: { staffTenantId: 'other-org', staffRole: 'owner' } };
+    expect(() => staffClaimsFor(user, 'esn-berlin', null)).toThrow(/other-org/);
+  });
+
   it('refuses an unverified email, so a pre-registered address cannot be promoted', () => {
     expect(() => staffClaimsFor({ emailVerified: false, customClaims: {} }, 'esn-berlin', 'owner')).toThrow(/verified/);
   });

@@ -224,6 +224,8 @@ export interface TaskSubmission extends MultiTenantEntity {
   // Scoring
   status: 'pending' | 'approved' | 'rejected';
   pointsAwarded: number;
+  /** Set by a reject: what the submission had earned, given back on re-approval */
+  pointsEarned?: number;
   
   // Review (if manual approval needed)
   reviewedBy?: string; // Admin UID

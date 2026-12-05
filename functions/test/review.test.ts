@@ -131,4 +131,37 @@ describe('reviewSubmission', () => {
     expect(team.score).toBe(25);
     expect(submission).toMatchObject({ status: 'approved', pointsAwarded: 20 });
   });
+
+  it('re-approving gives back what the submission first earned, not the task\'s current points', async () => {
+    const { teamId, submissionId } = await scoredTeam();
+    // A fuzzy quiz match earned 19 of 20; the task is then raised to 30
+    await db.doc(`submissions/${submissionId}`).update({ pointsAwarded: 19 });
+    await db.doc(`teams/${teamId}`).update({ score: 24 });
+    await db.doc(`leaderboard/${EVENT}/entries/${teamId}`).update({ score: 24 });
+    await db.doc('tasks/review-photo').update({ points: 30 });
+    try {
+      await review({ submissionId, decision: 'rejected' }, organiser);
+      await review({ submissionId, decision: 'approved' }, organiser);
+    } finally {
+      await db.doc('tasks/review-photo').update({ points: 20 });
+    }
+    const { team, entry, submission } = await read(teamId, submissionId);
+    expect(team.score).toBe(24);
+    expect(entry.score).toBe(24);
+    expect(submission).toMatchObject({ status: 'approved', pointsAwarded: 19 });
+  });
+
+  it('only reviews submissions submitTask made: a client-written pending doc moves no points', async () => {
+    const { teamId } = await scoredTeam();
+    const fake = { ...stamps, eventId: EVENT, taskId: 'review-photo', teamId, status: 'pending', submittedAt: now };
+    await db.doc('submissions/fake-1').set({ ...fake, id: 'fake-1' });
+    await db.doc(`submissions/${teamId}_other-task`).set({ ...fake, id: `${teamId}_other-task`, status: 'pending' });
+    for (const id of ['fake-1', `${teamId}_other-task`]) {
+      for (const decision of ['approved', 'rejected']) {
+        expect((await review({ submissionId: id, decision }, organiser)).body.error?.status).toBe('FAILED_PRECONDITION');
+      }
+    }
+    expect((await db.doc(`teams/${teamId}`).get()).get('score')).toBe(25);
+    expect((await db.doc(`leaderboard/${EVENT}/entries/${teamId}`).get()).data()).toMatchObject({ score: 25, tasksCompleted: 2 });
+  });
 });

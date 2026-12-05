@@ -1,5 +1,6 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { leaderboardEntry } from './leaderboard';
 import { isDocId, requireAnyStaff, requireStaff } from './staff';
 
 const ACTIONS = ['pause', 'resume', 'end', 'freeze', 'unfreeze'] as const;
@@ -36,21 +37,25 @@ export const setEventState = onCall<unknown, Promise<{ ok: true }>>(async (reque
       await eventRef.update({ leaderboardFrozen: true, updatedAt: now });
       break;
     case 'unfreeze': {
-      const teams = await db.collection('teams').where('eventId', '==', eventId).where('tenantId', '==', event.tenantId).get();
-      // Batches of 400 leave room under Firestore's 500-write limit
-      for (let start = 0; start < teams.size; start += 400) {
-        const batch = db.batch();
-        for (const team of teams.docs.slice(start, start + 400)) {
-          batch.set(db.doc(`leaderboard/${eventId}/entries/${team.id}`), {
-            teamName: team.get('teamName') ?? '',
-            score: team.get('score') ?? 0,
-            tasksCompleted: (team.get('completedTaskIds') ?? []).length,
-            lastUpdated: team.get('updatedAt') ?? now,
-          });
-        }
-        await batch.commit();
-      }
+      // Clear the flag first: from then on every score writes its entry.
+      // Each chunk is rebuilt in a transaction, so a score that lands during
+      // the rebuild makes it re-read that team instead of writing an old
+      // score. Teams that never completed a task get no entry, as with
+      // submitTask.
       await eventRef.update({ leaderboardFrozen: false, updatedAt: now });
+      const teams = await db.collection('teams').where('eventId', '==', eventId).where('tenantId', '==', event.tenantId).select().get();
+      // Chunks of 400 leave room under Firestore's 500-write limit
+      for (let start = 0; start < teams.size; start += 400) {
+        const refs = teams.docs.slice(start, start + 400).map((team) => team.ref);
+        await db.runTransaction(async (tx) => {
+          for (const team of await tx.getAll(...refs)) {
+            const entryRef = db.doc(`leaderboard/${eventId}/entries/${team.id}`);
+            const data = team.data() ?? {};
+            if ((data.completedTaskIds ?? []).length > 0) tx.set(entryRef, leaderboardEntry(data, now));
+            else tx.delete(entryRef);
+          }
+        });
+      }
       break;
     }
   }

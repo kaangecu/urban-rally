@@ -210,6 +210,7 @@ export interface TaskSubmission extends MultiTenantEntity {
   photoUrls?: string[];
   videoUrl?: string;
   textResponse?: string;
+  mediaPath?: string; // Storage path of the photo or video (set by submitTask)
   
   // Location Proof
   submittedLocation?: {

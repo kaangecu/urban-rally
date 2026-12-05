@@ -65,3 +65,9 @@ git tag v1.0.0 && git push origin v1.0.0
 ```
 
 Then approve the waiting job under Actions.
+
+## PR previews (H3, #94)
+
+`.github/workflows/preview.yml` deploys each pull request's app to a staging hosting channel `pr-<number>` that expires after 7 days, and keeps one comment on the PR with the link. It uses the same `staging` environment variables, so it starts working with the setup above.
+
+A preview runs against staging's data, rules and functions: a PR that changes rules or functions shows the new app on the old backend until it merges. Anonymous join works on the preview domain. Email-link sign-in needs the domain under Authentication > Settings > Authorised domains; preview domains change per PR, so test email links on staging itself.

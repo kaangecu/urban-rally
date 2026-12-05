@@ -1,15 +1,14 @@
 # Deploys with Workload Identity Federation: no service-account keys (H2, #93).
 # Setup and the console steps: docs/ops/deploy.md.
 #
-# - Pull request: dry run against staging (rules compile, functions build,
-#   hosting config valid). Skipped until the staging environment is set up.
 # - Push to main: deploys hosting, rules, indexes and functions to staging.
 # - Tag v*: deploys the same to production after your approval in the
-#   GitHub environment "production".
+#   GitHub environment "production", if the tag is on main.
+# Pull requests get no deploy rights: CI tests rules and functions on the
+# emulators, and preview.yml uses a hosting-only account (H3).
 name: Deploy
 
 on:
-  pull_request:
   push:
     branches: [main]
     tags: ['v*']
@@ -23,9 +22,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: ${{ github.event_name == 'pull_request' && 'Deploy dry run (staging)' || (startsWith(github.ref, 'refs/tags/') && 'Deploy production' || 'Deploy staging') }}
-    # Same-repo PRs only: fork PRs never get an identity token
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: ${{ startsWith(github.ref, 'refs/tags/') && 'Deploy production' || 'Deploy staging' }}
     runs-on: ubuntu-latest
     environment: ${{ startsWith(github.ref, 'refs/tags/') && 'production' || 'staging' }}
     permissions:
@@ -34,6 +31,7 @@ jobs:
     env:
       MODE: ${{ startsWith(github.ref, 'refs/tags/') && 'production' || 'staging' }}
       ALIAS: ${{ startsWith(github.ref, 'refs/tags/') && 'prod' || 'staging' }}
+      DEPLOY: 'true' # the build refuses an empty or wrong web config (H1)
       VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
       VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
       VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
@@ -52,6 +50,13 @@ jobs:
           fi
       - if: steps.ready.outputs.ready == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - if: steps.ready.outputs.ready == 'true' && startsWith(github.ref, 'refs/tags/')
+        name: Tag must be on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
       - if: steps.ready.outputs.ready == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -69,9 +74,11 @@ jobs:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - if: steps.ready.outputs.ready == 'true'
-        name: ${{ github.event_name == 'pull_request' && 'Dry run' || 'Deploy' }}
+        name: Deploy
+        # --force (delete functions missing from the source) only for a
+        # reviewed tag; on staging an unexpected delete fails the job
         run: >-
           npx firebase deploy --project "$ALIAS" --non-interactive
           --only hosting,firestore:rules,firestore:indexes,storage,functions
-          ${{ github.event_name == 'pull_request' && '--dry-run' || '--force' }}
+          ${{ startsWith(github.ref, 'refs/tags/') && '--force' || '' }}
           --message "${{ github.sha }}"

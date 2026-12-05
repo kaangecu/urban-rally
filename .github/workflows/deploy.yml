@@ -1,0 +1,77 @@
+# Deploys with Workload Identity Federation: no service-account keys (H2, #93).
+# Setup and the console steps: docs/ops/deploy.md.
+#
+# - Pull request: dry run against staging (rules compile, functions build,
+#   hosting config valid). Skipped until the staging environment is set up.
+# - Push to main: deploys hosting, rules, indexes and functions to staging.
+# - Tag v*: deploys the same to production after your approval in the
+#   GitHub environment "production".
+name: Deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: ${{ github.event_name == 'pull_request' && 'Deploy dry run (staging)' || (startsWith(github.ref, 'refs/tags/') && 'Deploy production' || 'Deploy staging') }}
+    # Same-repo PRs only: fork PRs never get an identity token
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: ${{ startsWith(github.ref, 'refs/tags/') && 'production' || 'staging' }}
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation
+    env:
+      MODE: ${{ startsWith(github.ref, 'refs/tags/') && 'production' || 'staging' }}
+      ALIAS: ${{ startsWith(github.ref, 'refs/tags/') && 'prod' || 'staging' }}
+      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+      VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+    steps:
+      - name: Skip until the environment is set up
+        id: ready
+        run: |
+          if [ -z "${{ vars.WIF_PROVIDER }}" ]; then
+            echo "::notice::No WIF_PROVIDER variable in the ${{ env.MODE }} environment yet. See docs/ops/deploy.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.ready.outputs.ready == 'true'
+        run: npm ci && npm ci --prefix functions
+      - if: steps.ready.outputs.ready == 'true'
+        # Fails if the web config belongs to the other project (H1)
+        run: npm run build -- --mode "$MODE"
+      - if: steps.ready.outputs.ready == 'true'
+        # TODO before the first deploy: pin to the release's commit SHA like the other actions
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - if: steps.ready.outputs.ready == 'true'
+        name: ${{ github.event_name == 'pull_request' && 'Dry run' || 'Deploy' }}
+        run: >-
+          npx firebase deploy --project "$ALIAS" --non-interactive
+          --only hosting,firestore:rules,firestore:indexes,storage,functions
+          ${{ github.event_name == 'pull_request' && '--dry-run' || '--force' }}
+          --message "${{ github.sha }}"

@@ -64,17 +64,26 @@ service cloud.firestore {
       allow delete: if isStaff(resource.data.tenantId);
     }
 
+    // A task belongs to an event of the same tenant
+    function eventInTenant(eventId, tenantId) {
+      return get(/databases/$(database)/documents/events/$(eventId)).data.tenantId == tenantId;
+    }
+
     match /tasks/{taskId} {
       allow read: if inTenant(resource.data.tenantId) || isStaff(resource.data.tenantId);
-      allow create: if staffCreates();
-      allow update: if staffUpdates();
+      allow create: if staffCreates()
+        && eventInTenant(request.resource.data.eventId, request.resource.data.tenantId);
+      allow update: if staffUpdates()
+        && (request.resource.data.eventId == resource.data.eventId
+          || eventInTenant(request.resource.data.eventId, request.resource.data.tenantId));
       allow delete: if isStaff(resource.data.tenantId);
 
       // Quiz answers: players never read them, only functions check them.
-      // getAfter lets staff write a new task and its answer in one batch.
+      // getAfter lets staff write a new task and its answer in one batch;
+      // get (the task before the write) lets them delete both in one batch.
       match /private/answer {
-        allow read: if isStaff(get(/databases/$(database)/documents/tasks/$(taskId)).data.tenantId);
-        allow write: if isStaff(getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.tenantId);
+        allow read, delete: if isStaff(get(/databases/$(database)/documents/tasks/$(taskId)).data.tenantId);
+        allow create, update: if isStaff(getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.tenantId);
       }
     }
 

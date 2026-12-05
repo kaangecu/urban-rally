@@ -124,6 +124,13 @@ describe('events and tasks', () => {
     await assertFails(updateDoc(doc(owner().firestore(), 'tasks/task-1'), { tenantId: OTHER }));
   });
 
+  test('staff cannot attach a task to another tenant\'s event', async () => {
+    const db = owner().firestore();
+    await assertFails(setDoc(doc(db, 'tasks/new'), { ...newTask(), eventId: 'other-event' }));
+    await assertFails(setDoc(doc(db, 'tasks/new'), { ...newTask(), eventId: 'no-such-event' }));
+    await assertFails(updateDoc(doc(db, 'tasks/task-1'), { eventId: 'other-event' }));
+  });
+
   test('players and bad tokens cannot write events or tasks', async () => {
     for (const ctx of [player(), badRole(), playerWithTenant()]) {
       const db = ctx.firestore();
@@ -147,6 +154,18 @@ describe('quiz answers', () => {
     batch.set(doc(db, 'tasks/quiz-new'), { ...newTask(), type: 'QUIZ' });
     batch.set(doc(db, 'tasks/quiz-new/private/answer'), { quizCorrectAnswer: 42 });
     await assertSucceeds(batch.commit());
+  });
+
+  test('staff delete a task together with its answer', async () => {
+    const db = organiser().firestore();
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'tasks/task-1'));
+    batch.delete(doc(db, 'tasks/task-1/private/answer'));
+    await assertSucceeds(batch.commit());
+  });
+
+  test('staff of another tenant cannot delete an answer', async () => {
+    await assertFails(deleteDoc(doc(otherStaff().firestore(), 'tasks/task-1/private/answer')));
   });
 
   test('staff of another tenant and players never see an answer', async () => {

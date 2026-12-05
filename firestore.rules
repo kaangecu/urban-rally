@@ -37,8 +37,8 @@ service cloud.firestore {
     }
 
     match /tasks/{taskId} {
-      // TODO: quiz answers are still stored on the task document; they move
-      // to tasks/{id}/private/answer in C1.
+      // Quiz answers live in tasks/{id}/private/answer. No rule matches that
+      // path, so clients can never read or write it; only functions can.
       allow read: if inTenant(resource.data.tenantId);
       allow write: if false;
     }

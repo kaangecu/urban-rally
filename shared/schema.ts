@@ -148,7 +148,6 @@ export interface Task extends MultiTenantEntity {
   // Quiz Questions (for QUIZ type tasks)
   quizType?: 'text' | 'multiple-choice' | 'number';
   quizOptions?: string[]; // For multiple choice questions
-  quizCorrectAnswer?: string | number; // The correct answer
   quizHint?: string; // Optional hint for the quiz
   
   // Timing
@@ -160,6 +159,14 @@ export interface Task extends MultiTenantEntity {
   
   // Status
   isActive: boolean;
+}
+
+/**
+ * The answer to a quiz task, stored at tasks/{taskId}/private/answer.
+ * Clients can't read it; only Cloud Functions check answers.
+ */
+export interface QuizAnswer {
+  quizCorrectAnswer: string | number;
 }
 
 /**

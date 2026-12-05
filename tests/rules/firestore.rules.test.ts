@@ -105,6 +105,12 @@ describe('content collections', () => {
     await assertFails(getDocs(collection(asPlayer(), 'tasks')));
   });
 
+  test('quiz answers are private to the server', async () => {
+    await assertFails(getDoc(doc(asPlayer(), 'tasks/task-1/private/answer')));
+    await assertFails(getDoc(doc(asStranger(), 'tasks/task-1/private/answer')));
+    await assertFails(setDoc(doc(asPlayer(), 'tasks/task-1/private/answer'), { quizCorrectAnswer: 'x' }));
+  });
+
   test('nobody can write tenants, events or tasks from a client', async () => {
     const db = asStranger();
     await assertFails(setDoc(doc(db, 'tenants/esn-berlin'), { name: 'Hacked' }));

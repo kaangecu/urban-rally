@@ -51,10 +51,10 @@ const STEPS = [
   { id: 4, title: 'Legal Consent', icon: Shield },
 ] as const;
 
-export function TeamCodeLogin() {
+export function TeamCodeLogin({ initialCode }: { initialCode?: string } = {}) {
   const [currentStep, setCurrentStep] = useState(1);
   const [formData, setFormData] = useState<LoginFormData>({
-    accessCode: '',
+    accessCode: initialCode?.toUpperCase() ?? '',
     displayName: '',
     email: '',
     acceptedTerms: false,

@@ -38,6 +38,16 @@ const KEYS: Record<keyof WebConfig, string> = {
 
 const isDeployMode = (mode: string): mode is keyof typeof PROJECTS => mode in PROJECTS;
 
+/**
+ * Whether a build must have a valid config for its mode. Deploy builds
+ * (DEPLOY=true from deploy.yml, preview.yml and build:prod), staging builds
+ * and any build given a project are checked; the plain CI build, which has
+ * no Firebase config, is not.
+ */
+export function buildNeedsFirebaseConfig(mode: string, env: Env): boolean {
+  return mode === 'staging' || env.DEPLOY === 'true' || !!env.VITE_FIREBASE_PROJECT_ID;
+}
+
 export function resolveFirebaseConfig(env: Env, mode: string): WebConfig {
   const config = Object.fromEntries(
     Object.entries(KEYS).map(([field, name]) => [field, typeof env[name] === 'string' ? (env[name] as string) : undefined]),

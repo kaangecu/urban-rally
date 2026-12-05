@@ -1,13 +1,13 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
-import { resolveFirebaseConfig } from './src/config/environment'
+import { buildNeedsFirebaseConfig, resolveFirebaseConfig } from './src/config/environment'
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env }
-  // A staging build, or any build given a project, must point at the right
-  // one (H1). The plain CI build has no Firebase config and skips this.
-  if (command === 'build' && (mode === 'staging' || env.VITE_FIREBASE_PROJECT_ID)) {
+  // A deploy build must point at the right project (H1), so an empty
+  // environment fails here instead of shipping an app that can't start
+  if (command === 'build' && buildNeedsFirebaseConfig(mode, env)) {
     resolveFirebaseConfig(env, mode)
   }
 

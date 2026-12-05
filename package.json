@@ -39,6 +39,7 @@
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
+    "@sentry/react": "~11.17.0",
     "browser-image-compression": "^2.0.2",
     "dotenv": "^17.2.3",
     "firebase": "^12.6.0",

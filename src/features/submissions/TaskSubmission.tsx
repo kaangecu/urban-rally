@@ -35,9 +35,10 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
     tenant: tenant?.id
   });
 
-  // Get user location on mount
+  // Get the position on mount for any task with a place, so organisers can
+  // flag far-away photos and videos too (no hard radius block)
   useEffect(() => {
-    if (task.type === 'GPS' && navigator.geolocation) {
+    if ((task.type === 'GPS' || task.coordinates) && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           setUserLocation(position);
@@ -56,7 +57,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
         },
         (err) => {
           console.error('Error getting location:', err);
-          setError('Unable to get your location. Please enable location services.');
+          if (task.type === 'GPS') setError('Unable to get your location. Please enable location services.');
         },
         { enableHighAccuracy: true }
       );

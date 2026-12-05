@@ -40,12 +40,13 @@ export function parseGrantArgs(args: string[]): GrantArgs {
  */
 export function staffClaimsFor(user: StaffUser, tenantId: string, role: StaffRole | null): Record<string, unknown> {
   const { staffTenantId, staffRole: _role, ...rest } = user.customClaims ?? {};
+  if (staffTenantId && staffTenantId !== tenantId) {
+    const fix = role === null ? `Pass --tenant ${String(staffTenantId)} to remove it.` : 'Remove that first with --remove.';
+    throw new Error(`This account is staff of ${String(staffTenantId)}. ${fix}`);
+  }
   if (role === null) return rest;
   if (!user.emailVerified) {
     throw new Error('This email is not verified. The person signs in once by email link first.');
-  }
-  if (staffTenantId && staffTenantId !== tenantId) {
-    throw new Error(`This account is staff of ${String(staffTenantId)}. Remove that first with --remove.`);
   }
   return { ...rest, staffTenantId: tenantId, staffRole: role };
 }

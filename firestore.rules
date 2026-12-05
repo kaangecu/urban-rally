@@ -1,9 +1,9 @@
 rules_version = '2';
 
-// Production rules. Clients are never trusted with game state:
-// content (tenants, events, tasks), team creation, team membership,
-// scoring and leaderboard writes happen only through the Admin SDK
-// (seed scripts today, Cloud Functions later). Tested in tests/rules/.
+// Production rules. Clients are never trusted with game state: team
+// creation, team membership, scoring and leaderboard writes happen only in
+// Cloud Functions or the Admin SDK. A tenant's staff (E1 claims) write its
+// content: events, tasks and quiz answers. Tested in tests/rules/.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -22,25 +22,60 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.token.tenantId == tenantId;
     }
 
+    // Staff claims come only from the grant script (E1). joinTeam never sets
+    // them, so a player token can't pass these.
+    function isStaff(tenantId) {
+      return isAuthenticated()
+        && request.auth.token.staffTenantId == tenantId
+        && request.auth.token.staffRole in ['owner', 'organiser'];
+    }
+
+    function isOwner(tenantId) {
+      return isStaff(tenantId) && request.auth.token.staffRole == 'owner';
+    }
+
+    // Content writes by staff: a document is created in, and stays in, the
+    // writer's tenant.
+    function staffCreates() {
+      return isStaff(request.resource.data.tenantId);
+    }
+
+    function staffUpdates() {
+      return isStaff(resource.data.tenantId)
+        && request.resource.data.tenantId == resource.data.tenantId;
+    }
+
     // ====================================
-    // CONTENT: public branding and event data, admin-only writes
+    // CONTENT: public branding and event data, written by the tenant's staff
     // ====================================
 
     match /tenants/{tenantId} {
       allow read: if true;
-      allow write: if false;
+      // Owners edit their branding; tenants are created by the Admin SDK
+      allow update: if isOwner(tenantId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'logoUrl', 'primaryColor', 'secondaryColor', 'accentColor', 'contactEmail', 'website', 'updatedAt']);
+      allow create, delete: if false;
     }
 
     match /events/{eventId} {
       allow read: if true;
-      allow write: if false;
+      allow create: if staffCreates();
+      allow update: if staffUpdates();
+      allow delete: if isStaff(resource.data.tenantId);
     }
 
     match /tasks/{taskId} {
-      // Quiz answers live in tasks/{id}/private/answer. No rule matches that
-      // path, so clients can never read or write it; only functions can.
-      allow read: if inTenant(resource.data.tenantId);
-      allow write: if false;
+      allow read: if inTenant(resource.data.tenantId) || isStaff(resource.data.tenantId);
+      allow create: if staffCreates();
+      allow update: if staffUpdates();
+      allow delete: if isStaff(resource.data.tenantId);
+
+      // Quiz answers: players never read them, only functions check them.
+      // getAfter lets staff write a new task and its answer in one batch.
+      match /private/answer {
+        allow read: if isStaff(get(/databases/$(database)/documents/tasks/$(taskId)).data.tenantId);
+        allow write: if isStaff(getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.tenantId);
+      }
     }
 
     // ====================================
@@ -48,11 +83,17 @@ service cloud.firestore {
     // ====================================
 
     match /teams/{teamId} {
-      allow get: if isMemberOf(teamId);
-      allow list, write: if false;
+      allow get: if isMemberOf(teamId) || isStaff(resource.data.tenantId);
+      allow list: if isStaff(resource.data.tenantId);
+      // Staff rename a team or switch it off. Codes, members and score stay
+      // with the functions (F4, submitTask, reviewSubmission).
+      allow update: if isStaff(resource.data.tenantId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamName', 'isActive', 'updatedAt']);
+      allow create, delete: if false;
 
       match /members/{uid} {
-        allow read: if isMemberOf(teamId);
+        allow read: if isMemberOf(teamId)
+          || isStaff(get(/databases/$(database)/documents/teams/$(teamId)).data.tenantId);
 
         // A member edits only their own name and email. Team, consent and
         // join time are written once by joinTeam.
@@ -72,7 +113,7 @@ service cloud.firestore {
     // ====================================
 
     match /submissions/{submissionId} {
-      allow read: if isMemberOf(resource.data.teamId);
+      allow read: if isMemberOf(resource.data.teamId) || isStaff(resource.data.tenantId);
 
       allow create: if isMemberOf(request.resource.data.teamId)
         && inTenant(request.resource.data.tenantId)

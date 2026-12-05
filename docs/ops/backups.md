@@ -17,7 +17,9 @@ Production, after H1's console steps:
 ```sh
 gcloud firestore backups schedules create --project urban-rally-prod \
   --database '(default)' --recurrence daily --retention 30d
-gcloud storage buckets update gs://urban-rally-prod.appspot.com --soft-delete-duration 7d
+# Projects made since late 2024 have <project>.firebasestorage.app, older ones <project>.appspot.com
+BUCKET=$(gcloud storage buckets list --project urban-rally-prod --format 'value(name)' | grep -E 'firebasestorage\.app|appspot\.com' | head -1)
+gcloud storage buckets update "gs://$BUCKET" --soft-delete-duration 7d
 ```
 
 Staging:
@@ -44,3 +46,12 @@ Do this after the first staging backup exists (a day after the schedule). Write 
 5. Delete the scratch database: `gcloud firestore databases delete --project urban-rally-539bd --database restore-test`.
 
 A real restore uses the same steps into a new database, then you either point the app at it (one config change and a deploy) or copy the documents you need back with a short Admin SDK script.
+
+## Deleted data after a restore
+
+A backup holds data that was deleted after it was made: players' data removed by the retention run (I3) or by **Delete my data**. After a restore, or after copying documents back:
+
+1. Nothing to do for self-deletions: `deleteMyData` logs each deleted uid in `deletions/{uid}` (no personal data), and the nightly retention run deletes those players' data again for 45 days, longer than the 30-day backups.
+2. Deletions by age: the next nightly run deletes them again too, because the cut-offs count from each event's end date. If the restored `events` documents still carry `mediaDeletedAt` or `memberDataDeletedAt` stamps from before, remove those two fields on events that ended more than 30 or 90 days ago, so the run doesn't skip them.
+3. Auth accounts are not part of a Firestore backup, so deleted accounts stay deleted.
+

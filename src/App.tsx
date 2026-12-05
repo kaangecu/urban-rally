@@ -15,13 +15,13 @@ import { applyTheme, isCyberpunkTheme } from './utils/theme';
 
 function App() {
   const { team, tenant } = useAuthStore();
-  const { status, logout } = useAuthSession();
+  const { status, logout, recheckTeam } = useAuthSession();
   useEmailLinkSignIn();
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   
   // Real-time sync team data with Firestore
   useTeamSync();
-  const consentVersion = useConsentVersion(status === 'join' ? undefined : team?.id);
+  const consentVersion = useConsentVersion(status === 'join' ? undefined : team?.id, recheckTeam);
   
   // Check if current tenant uses cyberpunk theme
   const useCyberpunk = tenant ? isCyberpunkTheme(tenant) : false;

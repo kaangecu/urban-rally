@@ -3,13 +3,15 @@
  * GDPR-compliant terms for German users
  */
 
+import { CONSENT_VERSION } from '../../../shared/legal';
+
 export function TermsOfService() {
   return (
     <div className="prose prose-sm max-w-none prose-invert">
       <h1 className="text-2xl font-bold mb-4 text-white">Nutzungsbedingungen / Terms of Service</h1>
       
       <p className="text-sm text-gray-400 mb-6">
-        Letzte Aktualisierung / Last Updated: {new Date().toLocaleDateString('de-DE')}
+        Version: {CONSENT_VERSION}
       </p>
 
       <section className="mb-6">

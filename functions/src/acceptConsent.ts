@@ -12,7 +12,7 @@ export const acceptConsent = onCall<unknown, Promise<{ consentVersion: string }>
   if (typeof teamId !== 'string') throw new HttpsError('permission-denied', 'Join a team first.');
   const version = (request.data as { consentVersion?: unknown } | undefined)?.consentVersion;
   if (version !== CONSENT_VERSION) {
-    throw new HttpsError('failed-precondition', 'The terms have changed again. Reload the page.');
+    throw new HttpsError('failed-precondition', 'The terms have changed again.', { reason: 'consent-outdated' });
   }
   const memberRef = getFirestore().doc(`teams/${teamId}/members/${request.auth.uid}`);
   const now = new Date();

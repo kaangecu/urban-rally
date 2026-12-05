@@ -167,4 +167,35 @@ describe('deleteMyData', () => {
   it('refuses a signed-out caller', async () => {
     expect((await callFunction('deleteMyData', {})).body.error?.status).toBe('UNAUTHENTICATED');
   });
+
+  it('logs the deletion, and the nightly run deletes the data again after a backup restore', async () => {
+    const game = await finishedEvent(at(400));
+    const token = await auth.createCustomToken(game.uid);
+    const response = await fetch(
+      'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, returnSecureToken: true }) },
+    );
+    const { idToken } = (await response.json()) as { idToken: string };
+    await callFunction('deleteMyData', {}, idToken);
+    const record = (await db.doc(`deletions/${game.uid}`).get()).data()!;
+    expect(record.teamId).toBe(game.teamId);
+    expect(Object.keys(record).sort()).toEqual(['deletedAt', 'teamId']);
+
+    // A restore from a backup made before the deletion brings the data back
+    await db.doc(`teams/${game.teamId}/members/${game.uid}`).set({ ...stamps, id: game.uid, teamId: game.teamId, displayName: 'Ada' });
+    await db.doc(`joinAttempts/${game.uid}`).set({ teamId: game.teamId });
+    await db.doc(game.submission).update({ submittedBy: game.uid });
+    await runRetention(new Date());
+    expect(await docExists(`teams/${game.teamId}/members/${game.uid}`)).toBe(false);
+    expect(await docExists(`joinAttempts/${game.uid}`)).toBe(false);
+    expect((await db.doc(game.submission).get()).get('submittedBy')).toBeUndefined();
+  });
+
+  it('forgets deletion records once no backup can hold the data (45 days)', async () => {
+    await db.doc('deletions/old-uid').set({ teamId: 'gone', deletedAt: new Date(Date.now() - 46 * DAY) });
+    await db.doc('deletions/new-uid').set({ teamId: 'gone', deletedAt: new Date(Date.now() - 10 * DAY) });
+    await runRetention(new Date());
+    expect(await docExists('deletions/old-uid')).toBe(false);
+    expect(await docExists('deletions/new-uid')).toBe(true);
+  });
 });

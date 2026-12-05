@@ -117,4 +117,31 @@ describe('useAuthSession', () => {
 
     await vi.waitFor(() => expect(useAuthStore.getState().team?.id).toBe('team-1'));
   });
+
+  it('recheckTeam follows a move to another team in the refreshed token', async () => {
+    useAuthStore.setState({ team });
+    auth.claims = { teamId: 'team-1' };
+    const { result } = renderHook(() => useAuthSession());
+    emitAuth({ uid: 'u1' });
+    const moved = { id: 'team-2', accessCode: 'EFGH2345' } as Team;
+    auth.claims = { teamId: 'team-2' };
+    auth.loadTeam.mockResolvedValue({ team: moved, tenant: { id: 'org' } });
+
+    await act(() => result.current.recheckTeam());
+
+    expect(useAuthStore.getState().team?.id).toBe('team-2');
+  });
+
+  it('recheckTeam goes back to join when the token has no team any more', async () => {
+    useAuthStore.setState({ team });
+    auth.claims = { teamId: 'team-1' };
+    const { result } = renderHook(() => useAuthSession());
+    emitAuth({ uid: 'u1' });
+    auth.claims = {};
+
+    await act(() => result.current.recheckTeam());
+
+    expect(result.current.status).toBe('join');
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
 });

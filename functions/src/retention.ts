@@ -9,6 +9,8 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 const DAY = 86_400_000;
 export const MEDIA_DAYS = 30;
 export const MEMBER_DATA_DAYS = 90;
+/** Longer than the 30-day Firestore backups (docs/ops/backups.md) */
+const DELETION_LOG_DAYS = 45;
 
 const PERSONAL_SUBMISSION_FIELDS = { submittedBy: FieldValue.delete(), submittedLocation: FieldValue.delete() };
 
@@ -116,6 +118,7 @@ export async function runRetention(now: Date): Promise<void> {
     }
   }
   await deleteStaleJoinAttempts(db, now);
+  await replayDeletions(db, now);
 }
 
 // 9 minutes is the most a scheduled function may run. Every step is safe to
@@ -132,11 +135,21 @@ export const retention = onSchedule({ schedule: 'every day 03:00', timeZone: 'Eu
 export const deleteMyData = onCall<unknown, Promise<{ ok: true }>>(async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const uid = request.auth.uid;
-  const teamId = request.auth.token.teamId;
+  const teamId = typeof request.auth.token.teamId === 'string' ? request.auth.token.teamId : null;
   const db = getFirestore();
   const now = new Date();
 
-  if (typeof teamId === 'string') {
+  // The uid and team only, no personal data: lets the nightly run delete
+  // the data again if a backup from before today is restored (H6)
+  await db.doc(`deletions/${uid}`).set({ teamId, deletedAt: now });
+  await deletePlayerData(db, uid, teamId, now);
+  await removeAccount(uid);
+  return { ok: true };
+});
+
+/** Member record, one-team record and the player's name on submissions. */
+async function deletePlayerData(db: Firestore, uid: string, teamId: string | null, now: Date) {
+  if (teamId) {
     const memberRef = db.doc(`teams/${teamId}/members/${uid}`);
     await db.runTransaction(async (tx) => {
       if (!(await tx.get(memberRef)).exists) return;
@@ -147,6 +160,18 @@ export const deleteMyData = onCall<unknown, Promise<{ ok: true }>>(async (reques
   await db.doc(`joinAttempts/${uid}`).delete();
   const submissions = await db.collection('submissions').where('submittedBy', '==', uid).get();
   await updateAll(db, submissions.docs, { ...PERSONAL_SUBMISSION_FIELDS, updatedAt: now });
-  await removeAccount(uid);
-  return { ok: true };
-});
+}
+
+/**
+ * Applies every self-deletion again, so data a restore brought back goes
+ * again. Records are kept longer than the 30-day Firestore backups, then
+ * dropped.
+ */
+async function replayDeletions(db: Firestore, now: Date) {
+  const records = await db.collection('deletions').get();
+  for (const record of records.docs) {
+    const deletedAt: Date = record.get('deletedAt').toDate();
+    if (now.getTime() - deletedAt.getTime() > DELETION_LOG_DAYS * DAY) await record.ref.delete();
+    else await deletePlayerData(db, record.id, record.get('teamId') ?? null, now);
+  }
+}

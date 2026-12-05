@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getFirebaseAuth } from '../services/firebase.service';
 import { loadTeam } from '../services/team.service';
@@ -18,27 +18,32 @@ export function useAuthSession() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [restoring, setRestoring] = useState(false);
 
-  useEffect(() => {
-    // Restores the team named in the token's teamId claim, if the store has another one
-    const restoreTeam = async (user: User) => {
-      const { claims } = await getIdTokenResult(user);
-      const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
-      if (claimedTeamId && useAuthStore.getState().team?.id !== claimedTeamId) {
-        setRestoring(true);
-        try {
-          const loaded = await loadTeam(claimedTeamId);
-          useAuthStore.getState().setTenant(loaded.tenant);
-          useAuthStore.getState().setTeam(loaded.team);
-        } catch (error) {
-          console.error('[useAuthSession] Could not load the team from the claim', error);
-          clear();
-        } finally {
-          setRestoring(false);
-        }
-      }
-    };
+  const userRef = useRef<User | null>(null);
 
+  // Restores the team named in the token's teamId claim, if the store has another one
+  const restoreTeam = useCallback(async (user: User, forceRefresh = false) => {
+    const { claims } = await getIdTokenResult(user, forceRefresh);
+    const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
+    if (claimedTeamId && useAuthStore.getState().team?.id !== claimedTeamId) {
+      setRestoring(true);
+      try {
+        const loaded = await loadTeam(claimedTeamId);
+        useAuthStore.getState().setTenant(loaded.tenant);
+        useAuthStore.getState().setTeam(loaded.team);
+      } catch (error) {
+        console.error('[useAuthSession] Could not load the team from the claim', error);
+        clear();
+      } finally {
+        setRestoring(false);
+      }
+    } else if (forceRefresh && !claimedTeamId) {
+      clear();
+    }
+  }, [clear]);
+
+  useEffect(() => {
     return onAuthStateChanged(getFirebaseAuth(), (user) => {
+      userRef.current = user;
       setSignedIn(!!user);
       if (!user) {
         clear();
@@ -46,7 +51,22 @@ export function useAuthSession() {
       }
       void restoreTeam(user);
     });
-  }, [clear]);
+  }, [clear, restoreTeam]);
+
+  /**
+   * The member record is gone: refresh the token and follow the claim to the
+   * team an organiser moved the player to, or go back to join if there is
+   * none. The account stays signed in, so joinTeam keeps the same uid.
+   */
+  const recheckTeam = useCallback(async () => {
+    const user = userRef.current;
+    if (!user) return;
+    try {
+      await restoreTeam(user, true);
+    } catch {
+      clear();
+    }
+  }, [clear, restoreTeam]);
 
   const logout = async () => {
     clear();
@@ -56,5 +76,5 @@ export function useAuthSession() {
   let status: AuthStatus = 'loading';
   if (signedIn !== null && !restoring) status = signedIn && team ? 'game' : 'join';
 
-  return { status, logout };
+  return { status, logout, recheckTeam };
 }

@@ -7,9 +7,20 @@ export async function acceptConsent(consentVersion: string): Promise<void> {
   await httpsCallable(getFirebaseFunctions(), 'acceptConsent')({ consentVersion });
 }
 
-/** Calls back with the consent version on the player's member record. */
-export function watchConsentVersion(teamId: string, uid: string, onVersion: (version: string | undefined) => void) {
-  return onSnapshot(doc(getFirebaseFirestore(), 'teams', teamId, 'members', uid), (snapshot) =>
-    onVersion(snapshot.get('consentVersion') as string | undefined),
+/**
+ * Calls back with the consent version on the player's member record, or
+ * onMissing when the record is gone or can't be read (the player was moved
+ * to another team, or deleted their data).
+ */
+export function watchConsentVersion(
+  teamId: string,
+  uid: string,
+  onVersion: (version: string | undefined) => void,
+  onMissing: () => void,
+) {
+  return onSnapshot(
+    doc(getFirebaseFirestore(), 'teams', teamId, 'members', uid),
+    (snapshot) => (snapshot.exists() ? onVersion(snapshot.get('consentVersion') as string | undefined) : onMissing()),
+    () => onMissing(),
   );
 }

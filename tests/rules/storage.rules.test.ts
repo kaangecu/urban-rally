@@ -6,7 +6,6 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
 import { getBytes, ref, uploadBytes } from 'firebase/storage';
 
 const PLAYER = 'player-uid';
@@ -33,13 +32,11 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.clearStorage();
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'teams/team-a'), { uid: PLAYER });
-    await setDoc(doc(ctx.firestore(), 'teams/team-b'), { uid: 'other-player' });
     await uploadBytes(ref(ctx.storage(), SUBMISSION_B), photo, asJpeg);
   });
 });
 
-const asPlayer = () => env.authenticatedContext(PLAYER).storage();
+const asPlayer = () => env.authenticatedContext(PLAYER, { teamId: 'team-a', tenantId: 'esn-berlin' }).storage();
 const asStranger = () => env.authenticatedContext('stranger-uid').storage();
 
 describe('submission media', () => {
@@ -56,6 +53,15 @@ describe('submission media', () => {
 
   test("a team cannot upload into another team's folder", async () => {
     await assertFails(uploadBytes(ref(asPlayer(), SUBMISSION_B), photo, asJpeg));
+  });
+
+  test("uploads must sit under the member's own tenant", async () => {
+    const otherTenant = 'submissions/other-org/welcome-week/team-a/task-1';
+    await assertFails(uploadBytes(ref(asPlayer(), otherTenant), photo, asJpeg));
+  });
+
+  test('a signed-in user without team claims cannot upload', async () => {
+    await assertFails(uploadBytes(ref(asStranger(), SUBMISSION_A), photo, asJpeg));
   });
 
   test('non-media files are rejected', async () => {

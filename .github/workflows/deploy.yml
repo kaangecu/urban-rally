@@ -38,6 +38,7 @@ jobs:
       VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
       VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
       VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      VITE_RECAPTCHA_SITE_KEY: ${{ vars.VITE_RECAPTCHA_SITE_KEY }}
     steps:
       - name: Skip until the environment is set up
         id: ready
@@ -62,6 +63,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - if: steps.ready.outputs.ready == 'true'
+        name: App Check needs its site key first
+        # A project whose functions enforce App Check (functions/.env.<project>)
+        # must not get them before the app can send tokens: every call would fail
+        run: |
+          if grep -q '^ENFORCE_APP_CHECK=true' "functions/.env.$VITE_FIREBASE_PROJECT_ID" 2>/dev/null && [ -z "$VITE_RECAPTCHA_SITE_KEY" ]; then
+            echo "::error::$VITE_FIREBASE_PROJECT_ID enforces App Check but VITE_RECAPTCHA_SITE_KEY is not set. See docs/ops/app-check.md steps 1 to 3."
+            exit 1
+          fi
       - if: steps.ready.outputs.ready == 'true'
         run: npm ci && npm ci --prefix functions
       - if: steps.ready.outputs.ready == 'true'

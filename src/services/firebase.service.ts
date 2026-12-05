@@ -23,7 +23,9 @@ import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import type { Functions } from 'firebase/functions';
 import type { FirebaseStorage } from 'firebase/storage';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { resolveFirebaseConfig } from '../config/environment';
+import { appCheckSetup } from '../config/appCheck';
 
 // Firebase instances
 let app: FirebaseApp;
@@ -43,6 +45,15 @@ export const initializeFirebase = async (): Promise<void> => {
     // Staging and production builds carry their own project; the emulators
     // run as a demo- project that can never reach a real service (H1)
     app = initializeApp(resolveFirebaseConfig(import.meta.env, useEmulator ? 'development' : import.meta.env.MODE));
+
+    // Before any other Firebase call, so every request carries a token (H4)
+    const appCheck = appCheckSetup(import.meta.env, { dev: import.meta.env.DEV, emulator: useEmulator });
+    if (appCheck) {
+      if (appCheck.debugToken) {
+        (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string }).FIREBASE_APPCHECK_DEBUG_TOKEN = appCheck.debugToken;
+      }
+      initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheck.siteKey), isTokenAutoRefreshEnabled: true });
+    }
     
     // Initialize Auth with local persistence
     auth = getAuth(app);

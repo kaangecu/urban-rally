@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { getBytes, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 
 const PLAYER = 'player-uid';
 const SUBMISSION_A = 'submissions/esn-berlin/welcome-week/team-a/task-1';
@@ -62,6 +62,13 @@ describe('submission media', () => {
 
   test('a signed-in user without team claims cannot upload', async () => {
     await assertFails(uploadBytes(ref(asStranger(), SUBMISSION_A), photo, asJpeg));
+  });
+
+  test('a submitted file cannot be replaced or deleted', async () => {
+    const storage = asPlayer();
+    await assertSucceeds(uploadBytes(ref(storage, SUBMISSION_A), photo, asJpeg));
+    await assertFails(uploadBytes(ref(storage, SUBMISSION_A), new Uint8Array([0xff, 0xd8, 0x00]), asJpeg));
+    await assertFails(deleteObject(ref(storage, SUBMISSION_A)));
   });
 
   test('non-media files are rejected', async () => {

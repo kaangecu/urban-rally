@@ -157,6 +157,12 @@ describe('team members', () => {
     await assertFails(getDoc(doc(asStranger(), 'teams/team-a/members/player-uid')));
   });
 
+  test('a member cannot store an email that is not a short string', async () => {
+    const own = doc(asPlayer(), 'teams/team-a/members/player-uid');
+    await assertFails(updateDoc(own, { email: { nested: true } }));
+    await assertFails(updateDoc(own, { email: 'a'.repeat(255) }));
+  });
+
   test('a member updates only their own name and email', async () => {
     await assertSucceeds(
       updateDoc(doc(asPlayer(), 'teams/team-a/members/player-uid'), { displayName: 'Ada L', email: 'ada@example.com' })

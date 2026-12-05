@@ -52,6 +52,6 @@ A real restore uses the same steps into a new database, then you either point th
 A backup holds data that was deleted after it was made: players' data removed by the retention run (I3) or by **Delete my data**. After a restore, or after copying documents back:
 
 1. Nothing to do for self-deletions: `deleteMyData` logs each deleted uid in `deletions/{uid}` (no personal data), and the nightly retention run deletes those players' data again for 45 days, longer than the 30-day backups.
-2. Deletions by age: the next nightly run deletes them again too, because the cut-offs count from each event's end date. If the restored `events` documents still carry `mediaDeletedAt` or `memberDataDeletedAt` stamps from before, remove those two fields on events that ended more than 30 or 90 days ago, so the run doesn't skip them.
+2. Deletions by age: nothing to do either. A backup made before a retention run has no `mediaDeletedAt` or `memberDataDeletedAt` stamp for it, so the next nightly run deletes that data again.
 3. Auth accounts are not part of a Firestore backup, so deleted accounts stay deleted.
 

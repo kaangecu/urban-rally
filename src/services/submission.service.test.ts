@@ -88,4 +88,20 @@ describe('submitTask', () => {
 
     await expect(submitTask({ task: task('GPS'), team, location })).rejects.toThrow('Could not send. Try again.');
   });
+
+  it('does not upload again for a task the team already finished', async () => {
+    await submitTask({ task: task('PHOTO'), team: { ...team, completedTaskIds: ['task-PHOTO'] }, file });
+
+    expect(sdk.uploadImage).not.toHaveBeenCalled();
+    expect(sdk.callable).toHaveBeenCalledWith({ taskId: 'task-PHOTO' });
+  });
+
+  it('carries on when the file is already uploaded (a retry after a failed send)', async () => {
+    sdk.uploadImage.mockRejectedValue(Object.assign(new Error('denied'), { code: 'storage/unauthorized' }));
+
+    const result = await submitTask({ task: task('PHOTO'), team, file });
+
+    expect(sdk.callable).toHaveBeenCalledWith({ taskId: 'task-PHOTO' });
+    expect(result.outcome).toBe('completed');
+  });
 });

@@ -19,6 +19,7 @@ import {
 import { useAuthStore } from '../../store/authStore';
 import { joinErrorMessage, joinTeamWithCode } from '../../services/team.service';
 import { applyTenantTheme } from '../../services/tenant.service';
+import { sendEmailLink } from '../../services/emailLink';
 
 // Version of the terms and privacy texts a player accepts when joining
 const CONSENT_VERSION = '2026-10';
@@ -145,6 +146,10 @@ export function TeamCodeLogin() {
       applyTenantTheme(tenant);
       setTenant(tenant);
       setTeam(team);
+      // An email given at join gets a sign-in link; a failure here must not undo the join
+      if (formData.email.trim()) {
+        sendEmailLink(formData.email).catch((error) => console.error('Email link not sent:', error));
+      }
     } catch (err) {
       console.error('Login error:', err);
       setError(joinErrorMessage(err));

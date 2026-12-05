@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
 import { useAuthSession } from './hooks/useAuthSession';
+import { useEmailLinkSignIn } from './hooks/useEmailLinkSignIn';
+import { sendEmailLink } from './services/emailLink';
 import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
 import { TaskList } from './features/tasks/TaskList';
 import { TaskDetail } from './features/tasks/TaskDetail';
@@ -12,6 +14,7 @@ import { applyTheme, isCyberpunkTheme } from './utils/theme';
 function App() {
   const { team, tenant } = useAuthStore();
   const { status, logout } = useAuthSession();
+  useEmailLinkSignIn();
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   
   // Real-time sync team data with Firestore
@@ -28,6 +31,25 @@ function App() {
       document.title = `${tenant.name} - UrbanRally`;
     }
   }, [tenant]);
+
+  // Minimal email offer until Screens v2 #38 designs the real one
+  const saveProgress = async () => {
+    const email = window.prompt('Get a sign-in link by email, so you can come back on any phone:');
+    if (!email?.trim()) return;
+    try {
+      await sendEmailLink(email);
+      window.alert(`Sent. Open the link in the email to ${email.trim()} on any phone to come back to your team.`);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      window.alert(
+        code === 'functions/already-exists'
+          ? 'Another player already uses this email.'
+          : code === 'functions/invalid-argument'
+            ? 'That email address does not look right.'
+            : 'Could not send the link. Please try again.'
+      );
+    }
+  };
 
   // Wait for Firebase to restore the session before choosing a screen
   if (status === 'loading') return null;
@@ -65,6 +87,16 @@ function App() {
                   {team.completedTaskIds.length} tasks completed
                 </p>
               </div>
+              <button
+                onClick={saveProgress}
+                className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
+                  useCyberpunk
+                    ? 'glass-card-subtle neon-border text-white'
+                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                }`}
+              >
+                Save progress
+              </button>
               <button
                 onClick={logout}
                 className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors ${

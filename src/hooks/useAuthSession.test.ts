@@ -1,12 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Team } from '../types/schema';
+import type { Team } from '../../shared/schema';
 
 type AuthListener = (user: { uid: string } | null) => void;
 
 const auth = vi.hoisted(() => ({
   listener: null as ((user: { uid: string } | null) => void) | null,
   signOut: vi.fn(),
+  claims: {} as Record<string, unknown>,
+  loadTeam: vi.fn(),
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -17,7 +19,10 @@ vi.mock('firebase/auth', () => ({
     };
   },
   signOut: auth.signOut,
+  getIdTokenResult: async () => ({ claims: auth.claims }),
 }));
+
+vi.mock('../services/team.service', () => ({ loadTeam: auth.loadTeam }));
 
 vi.mock('../services/firebase.service', () => ({
   getFirebaseAuth: () => ({}),
@@ -37,6 +42,8 @@ describe('useAuthSession', () => {
     localStorage.clear();
     useAuthStore.setState({ team: null, tenant: null });
     auth.signOut.mockReset().mockResolvedValue(undefined);
+    auth.claims = {};
+    auth.loadTeam.mockReset();
   });
 
   it('is loading until Firebase reports the auth state', () => {
@@ -86,5 +93,28 @@ describe('useAuthSession', () => {
   it('does not persist a login flag', () => {
     useAuthStore.getState().setTeam(team);
     expect(localStorage.getItem('urban-rally-auth')).not.toContain('isAuthenticated');
+  });
+
+  it('loads the team from the teamId claim when the store is empty', async () => {
+    auth.claims = { teamId: 'team-1', tenantId: 'org' };
+    auth.loadTeam.mockResolvedValue({ team, tenant: { id: 'org' } });
+    const { result } = renderHook(() => useAuthSession());
+
+    emitAuth({ uid: 'u1' });
+
+    await vi.waitFor(() => expect(result.current.status).toBe('game'));
+    expect(auth.loadTeam).toHaveBeenCalledWith('team-1');
+    expect(useAuthStore.getState().team).toEqual(team);
+  });
+
+  it('replaces a stored team that is not the one in the claim', async () => {
+    useAuthStore.setState({ team: { ...team, id: 'old-team' } });
+    auth.claims = { teamId: 'team-1', tenantId: 'org' };
+    auth.loadTeam.mockResolvedValue({ team, tenant: { id: 'org' } });
+    renderHook(() => useAuthSession());
+
+    emitAuth({ uid: 'u1' });
+
+    await vi.waitFor(() => expect(useAuthStore.getState().team?.id).toBe('team-1'));
   });
 });

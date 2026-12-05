@@ -17,8 +17,11 @@ import {
   Trophy
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
-import { getTeamByAccessCode, linkTeamToUser, updateTeamProfile } from '../../services/team.service';
-import { getTenantById, applyTenantTheme } from '../../services/tenant.service';
+import { joinErrorMessage, joinTeamWithCode } from '../../services/team.service';
+import { applyTenantTheme } from '../../services/tenant.service';
+
+// Version of the terms and privacy texts a player accepts when joining
+const CONSENT_VERSION = '2026-10';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { TermsOfService } from '../../components/legal/TermsOfService';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';
@@ -133,71 +136,20 @@ export function TeamCodeLogin() {
     setLoading(true);
     
     try {
-      // 1. Find team by access code
-      const team = await getTeamByAccessCode(formData.accessCode);
-      
-      if (!team) {
-        setError('Invalid team code. Please check and try again.');
-        setCurrentStep(1); // Go back to team code step
-        return;
-      }
-      
-      // 2. Check if team is active
-      if (!team.isActive) {
-        setError('This team has been deactivated. Contact your organizer.');
-        return;
-      }
-      
-      // 3. Get tenant/organization info
-      const tenant = await getTenantById(team.tenantId);
-      
-      if (!tenant || !tenant.isActive) {
-        setError('Event is not currently active.');
-        return;
-      }
-      
-      // 4. Link team to Firebase Anonymous Auth
-      await linkTeamToUser(team.id);
-      
-      // 5. Update team profile with user data and GDPR consent
-      // Build profile data - conditionally include email only if provided
-      const baseProfileData = {
-        displayName: formData.displayName,
-        consentGiven: {
-          terms: true,
-          privacy: true,
-          termsVersion: '1.0',
-          privacyVersion: '1.0',
-          termsAcceptedAt: new Date(),
-          privacyAcceptedAt: new Date(),
-        },
-      };
-      
-      // Conditionally add email to create proper TypeScript type
-      const profileData = formData.email && formData.email.trim() !== ''
-        ? { ...baseProfileData, email: formData.email }
-        : baseProfileData;
-      
-      await updateTeamProfile(team.id, profileData);
-      
-      // 6. Apply tenant branding
+      const { team, tenant } = await joinTeamWithCode({
+        code: formData.accessCode.trim(),
+        displayName: formData.displayName.trim(),
+        email: formData.email,
+        consentVersion: CONSENT_VERSION,
+      });
       applyTenantTheme(tenant);
-      
-      // 7. Update auth store
-      const updatedTeam = {
-        ...team,
-        displayName: formData.displayName,
-        ...(formData.email && formData.email.trim() !== '' && { email: formData.email }),
-      };
-      
       setTenant(tenant);
-      setTeam(updatedTeam);
-      
-      console.log('✅ Team logged in with profile:', formData.displayName);
-      
+      setTeam(team);
     } catch (err) {
       console.error('Login error:', err);
-      setError('Something went wrong. Please try again.');
+      setError(joinErrorMessage(err));
+      const { code } = (err ?? {}) as { code?: string };
+      if (code === 'functions/not-found') setCurrentStep(1); // Back to the code step
     } finally {
       setIsSubmitting(false);
       setLoading(false);

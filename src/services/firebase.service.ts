@@ -20,6 +20,8 @@ import {
 } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
+import type { Functions } from 'firebase/functions';
 import type { FirebaseStorage } from 'firebase/storage';
 import { firebaseConfig } from '../config/app.config';
 
@@ -28,6 +30,7 @@ let app: FirebaseApp;
 let auth: Auth;
 let db: Firestore;
 let storage: FirebaseStorage;
+let functions: Functions;
 
 /**
  * Initialize Firebase with offline persistence
@@ -54,12 +57,16 @@ export const initializeFirebase = async (): Promise<void> => {
     // Initialize Storage
     storage = getStorage(app);
 
+    // Same region as the functions (functions/src/index.ts)
+    functions = getFunctions(app, 'europe-west3');
+
     // Connect to the local emulators in development (npm run emulators)
     if (useEmulator) {
       connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
       connectFirestoreEmulator(db, 'localhost', 8080);
       connectStorageEmulator(storage, 'localhost', 9199);
-      console.log('🔧 Connected to Auth, Firestore and Storage emulators');
+      connectFunctionsEmulator(functions, 'localhost', 5001);
+      console.log('🔧 Connected to Auth, Firestore, Storage and Functions emulators');
     }
     await setPersistence(auth, browserLocalPersistence);
 
@@ -111,6 +118,16 @@ export const getFirebaseStorage = (): FirebaseStorage => {
     throw new Error('Firebase not initialized. Call initializeFirebase() first.');
   }
   return storage;
+};
+
+/**
+ * Get Cloud Functions instance (europe-west3)
+ */
+export const getFirebaseFunctions = (): Functions => {
+  if (!functions) {
+    throw new Error('Firebase not initialized. Call initializeFirebase() first.');
+  }
+  return functions;
 };
 
 /**

@@ -1,23 +1,50 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getFirebaseAuth } from '../services/firebase.service';
+import { loadTeam } from '../services/team.service';
 import { useAuthStore } from '../store/authStore';
 
 export type AuthStatus = 'loading' | 'join' | 'game';
 
 /**
- * Firebase Auth decides whether the player is logged in. The store only holds
- * team data, so an expired session drops back to the join screen.
+ * Firebase Auth decides whether the player is logged in, and the teamId
+ * claim set by joinTeam decides which team they play for. The store only
+ * caches team data, so an expired session drops back to the join screen and
+ * a second device or a cleared browser finds its team again.
  */
 export function useAuthSession() {
   const team = useAuthStore((state) => state.team);
   const clear = useAuthStore((state) => state.clear);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
+    // Restores the team named in the token's teamId claim, if the store has another one
+    const restoreTeam = async (user: User) => {
+      const { claims } = await getIdTokenResult(user);
+      const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
+      if (claimedTeamId && useAuthStore.getState().team?.id !== claimedTeamId) {
+        setRestoring(true);
+        try {
+          const loaded = await loadTeam(claimedTeamId);
+          useAuthStore.getState().setTenant(loaded.tenant);
+          useAuthStore.getState().setTeam(loaded.team);
+        } catch (error) {
+          console.error('[useAuthSession] Could not load the team from the claim', error);
+          clear();
+        } finally {
+          setRestoring(false);
+        }
+      }
+    };
+
     return onAuthStateChanged(getFirebaseAuth(), (user) => {
       setSignedIn(!!user);
-      if (!user) clear();
+      if (!user) {
+        clear();
+        return;
+      }
+      void restoreTeam(user);
     });
   }, [clear]);
 
@@ -27,7 +54,7 @@ export function useAuthSession() {
   };
 
   let status: AuthStatus = 'loading';
-  if (signedIn !== null) status = signedIn && team ? 'game' : 'join';
+  if (signedIn !== null && !restoring) status = signedIn && team ? 'game' : 'join';
 
   return { status, logout };
 }

@@ -45,11 +45,8 @@ export const useAuthStore = create<AuthState>()(
           isLoading: false,
         }),
 
-      setLoading: (isLoading) =>
-        set({
-          isLoading,
-          error: null,
-        }),
+      // Starting a load clears the last error; finishing one keeps it on screen
+      setLoading: (isLoading) => set(isLoading ? { isLoading, error: null } : { isLoading }),
 
       clear: () =>
         set({

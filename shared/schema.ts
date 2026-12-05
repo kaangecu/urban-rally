@@ -167,6 +167,8 @@ export interface Task extends MultiTenantEntity {
  */
 export interface QuizAnswer {
   quizCorrectAnswer: string | number;
+  /** For number quizzes: how far off an answer may be and still count. Default 0. */
+  quizTolerance?: number;
 }
 
 /**

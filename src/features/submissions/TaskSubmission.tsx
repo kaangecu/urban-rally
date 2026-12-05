@@ -3,8 +3,7 @@ import type { Task } from '../../../shared/schema';
 import { CameraCapture } from './CameraCapture';
 import { VideoCapture } from './VideoCapture';
 import { QuizInput } from './QuizInput';
-import { uploadImage, uploadVideo } from '../../services/storage.service';
-import { createSubmission, verifyGPSLocation } from '../../services/submission.service';
+import { submitTask, verifyGPSLocation, type SubmitOutcome } from '../../services/submission.service';
 import { useAuthStore } from '../../store/authStore';
 import { MapPin, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 
@@ -17,7 +16,7 @@ interface TaskSubmissionProps {
 type SubmissionState = 'idle' | 'capture' | 'uploading' | 'success' | 'error' | 'failed';
 
 export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess, onCancel }) => {
-  const { team, tenant } = useAuthStore();
+  const { team, tenant, setTeam } = useAuthStore();
   const [state, setState] = useState<SubmissionState>('idle');
   const [error, setError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -36,9 +35,10 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
     tenant: tenant?.id
   });
 
-  // Get user location on mount
+  // Get the position on mount for any task with a place, so organisers can
+  // flag far-away photos and videos too (no hard radius block)
   useEffect(() => {
-    if (task.type === 'GPS' && navigator.geolocation) {
+    if ((task.type === 'GPS' || task.coordinates) && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           setUserLocation(position);
@@ -57,12 +57,36 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
         },
         (err) => {
           console.error('Error getting location:', err);
-          setError('Unable to get your location. Please enable location services.');
+          if (task.type === 'GPS') setError('Unable to get your location. Please enable location services.');
         },
         { enableHighAccuracy: true }
       );
     }
   }, [task]);
+
+  const location = userLocation
+    ? {
+        lat: userLocation.coords.latitude,
+        lng: userLocation.coords.longitude,
+        accuracy: userLocation.coords.accuracy,
+      }
+    : undefined;
+
+  /** Shows the result and puts the new score in the header without a reload */
+  const finish = (result: SubmitOutcome) => {
+    if (result.team) setTeam(result.team);
+    setState('success');
+    if (result.outcome === 'already-done') {
+      setError('✅ You have already completed this task!');
+    } else if (result.isFuzzyMatch) {
+      setError(`✅ Close enough! +${result.pointsAwarded} points (typo forgiven)`);
+    } else {
+      setError(`✅ Done! +${result.pointsAwarded} points`);
+    }
+    setTimeout(() => {
+      onSuccess();
+    }, 1500);
+  };
 
   const handlePhotoCapture = async (file: File) => {
     if (!team || !tenant) {
@@ -74,43 +98,10 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
     setError(null);
 
     try {
-      // Upload photo
-      const path = `submissions/${tenant.id}/${team.eventId}/${team.id}/${task.id}`;
-      const photoUrl = await uploadImage(file, path, (progress) => {
-        setUploadProgress(progress);
-      });
-
-      // Create submission
-      await createSubmission(task.id, team.id, tenant.id, team.eventId, {
-        type: 'photo',
-        photoUrls: [photoUrl],
-        points: task.points,
-        submittedLocation: userLocation
-          ? {
-              lat: userLocation.coords.latitude,
-              lng: userLocation.coords.longitude,
-              accuracy: userLocation.coords.accuracy,
-            }
-          : undefined,
-      });
-
-      setState('success');
-      setTimeout(() => {
-        onSuccess();
-      }, 1500);
+      const result = await submitTask({ task, team, file, location, onProgress: setUploadProgress });
+      finish(result);
     } catch (err) {
       console.error('Error submitting photo:', err);
-      
-      // Handle duplicate submission gracefully
-      if (err instanceof Error && err.message === 'Task already completed') {
-        setError('✅ You have already completed this task!');
-        setState('success'); // Show as success since task is done
-        setTimeout(() => {
-          onSuccess();
-        }, 2000);
-        return;
-      }
-      
       setError(err instanceof Error ? err.message : 'Failed to submit photo');
       setState('error');
     }
@@ -126,43 +117,10 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
     setError(null);
 
     try {
-      // Upload video
-      const path = `submissions/${tenant.id}/${team.eventId}/${team.id}/${task.id}`;
-      const videoUrl = await uploadVideo(file, path, (progress) => {
-        setUploadProgress(progress);
-      });
-
-      // Create submission
-      await createSubmission(task.id, team.id, tenant.id, team.eventId, {
-        type: 'video',
-        videoUrl,
-        points: task.points,
-        submittedLocation: userLocation
-          ? {
-              lat: userLocation.coords.latitude,
-              lng: userLocation.coords.longitude,
-              accuracy: userLocation.coords.accuracy,
-            }
-          : undefined,
-      });
-
-      setState('success');
-      setTimeout(() => {
-        onSuccess();
-      }, 1500);
+      const result = await submitTask({ task, team, file, location, onProgress: setUploadProgress });
+      finish(result);
     } catch (err) {
       console.error('Error submitting video:', err);
-      
-      // Handle duplicate submission gracefully
-      if (err instanceof Error && err.message === 'Task already completed') {
-        setError('✅ You have already completed this task!');
-        setState('success'); // Show as success since task is done
-        setTimeout(() => {
-          onSuccess();
-        }, 2000);
-        return;
-      }
-      
       setError(err instanceof Error ? err.message : 'Failed to submit video');
       setState('error');
     }
@@ -187,85 +145,25 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
     setError(null);
 
     try {
-      // Quiz answers are private to the server since C1, so the client can't
-      // check them. Until submitTask checks them (C3/C4), every answer counts.
-      const validationResult = {
-        isCorrect: true,
-        pointsMultiplier: 1.0,
-        feedback: '✅ Answer submitted',
-        isFuzzyMatch: false,
-      };
+      // The server checks the answer (submitTask) and decides the points
+      const result = await submitTask({ task, team, answer: String(answer), location });
 
-      // Phase 1 + 2: Calculate points based on attempt number AND fuzzy match
-      const pointsMultipliers = [1.0, 0.75, 0.50]; // 100%, 75%, 50% for attempts 1, 2, 3
-      const attemptMultiplier = pointsMultipliers[currentAttempt - 1] || 0.25;
-      
-      // Combine attempt multiplier with fuzzy match multiplier
-      // Award points ONLY if correct, decreasing with each attempt
-      const pointsAwarded = validationResult.isCorrect 
-        ? Math.floor(task.points * attemptMultiplier * validationResult.pointsMultiplier)
-        : 0; // Zero points for wrong answers
-      
-      // If answer is wrong, increment attempts and show feedback
-      if (!validationResult.isCorrect) {
+      if (result.outcome === 'wrong') {
         setQuizAttempts(currentAttempt);
         const attemptsRemaining = maxQuizAttempts - currentAttempt;
-        
         if (attemptsRemaining > 0) {
-          setError(
-            `${validationResult.feedback}\nYou have ${attemptsRemaining} ${
-              attemptsRemaining === 1 ? 'attempt' : 'attempts'
-            } remaining.`
-          );
+          setError(`❌ Not quite.\nYou have ${attemptsRemaining} ${attemptsRemaining === 1 ? 'attempt' : 'attempts'} remaining.`);
           setState('idle'); // Allow retry
         } else {
-          setError(`${validationResult.feedback}\n❌ Maximum attempts reached. Task failed.`);
+          setError('❌ Not quite.\n❌ Maximum attempts reached. Task failed.');
           setState('failed');
         }
         return;
       }
-      
-      // Correct answer - create submission
-      await createSubmission(task.id, team.id, tenant.id, team.eventId, {
-        type: 'text',
-        textResponse: String(answer),
-        points: pointsAwarded,
-        submittedLocation: userLocation
-          ? {
-              lat: userLocation.coords.latitude,
-              lng: userLocation.coords.longitude,
-              accuracy: userLocation.coords.accuracy,
-            }
-          : undefined,
-      });
 
-      setState('success');
-      
-      // Show success message with points info (including fuzzy match indicator)
-      if (validationResult.isFuzzyMatch) {
-        setError(`${validationResult.feedback} +${pointsAwarded} points (typo forgiven)`);
-      } else if (currentAttempt === 1) {
-        setError(`✅ Correct! Perfect score: +${pointsAwarded} points`);
-      } else {
-        setError(`✅ Correct! +${pointsAwarded} points (${currentAttempt} attempts)`);
-      }
-      
-      setTimeout(() => {
-        onSuccess();
-      }, 1500);
+      finish(result);
     } catch (err) {
       console.error('Error submitting quiz:', err);
-      
-      // Handle duplicate submission gracefully
-      if (err instanceof Error && err.message === 'Task already completed') {
-        setError('✅ You have already completed this task!');
-        setState('success'); // Show as success since task is done
-        setTimeout(() => {
-          onSuccess();
-        }, 2000);
-        return;
-      }
-      
       setError(err instanceof Error ? err.message : 'Failed to submit answer');
       setState('error');
     }
@@ -361,8 +259,8 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
         </div>
       )}
 
-      {/* Error Message */}
-      {state === 'error' && error && (
+      {/* Error Message, also after a wrong quiz answer (back to idle) */}
+      {(state === 'error' || state === 'idle') && error && (
         <div className="mb-4 p-4 rounded-xl border border-red-500/30 bg-red-950/30 backdrop-blur-sm flex items-start gap-3">
           <div className="absolute inset-0 opacity-10 bg-[linear-gradient(45deg,rgba(239,68,68,0.2)_1px,transparent_1px)] bg-[length:10px_10px] rounded-xl" />
           <AlertCircle className="relative w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />

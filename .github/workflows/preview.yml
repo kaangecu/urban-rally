@@ -1,6 +1,8 @@
 # A hosting preview channel on staging for each pull request (H3, #94).
 # The preview uses staging's data, rules and functions; only the app differs.
-# Skipped until the staging environment is set up (docs/ops/deploy.md).
+# It runs the PR's own code, so it gets its own Google account that can only
+# publish hosting (docs/ops/deploy.md), never the staging deploy account.
+# Skipped until the preview environment is set up.
 name: Preview
 
 on:
@@ -18,7 +20,7 @@ jobs:
     name: Preview link
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    environment: staging
+    environment: preview
     permissions:
       contents: read
       id-token: write # Workload Identity Federation
@@ -36,7 +38,7 @@ jobs:
     steps:
       - name: Skip until the environment is set up
         id: ready
-        run: echo "ready=${{ vars.WIF_PROVIDER != '' }}" >> "$GITHUB_OUTPUT"
+        run: echo "ready=${{ vars.WIF_PREVIEW_PROVIDER != '' }}" >> "$GITHUB_OUTPUT"
       - if: steps.ready.outputs.ready == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: steps.ready.outputs.ready == 'true'
@@ -45,13 +47,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - if: steps.ready.outputs.ready == 'true'
-        run: npm ci && npm run build -- --mode staging
+        # Install and build before any credentials exist in the workspace
+        run: npm ci && DEPLOY=true npm run build -- --mode staging
       - if: steps.ready.outputs.ready == 'true'
         # TODO before the first run: pin to the release's commit SHA like the other actions
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ vars.WIF_PREVIEW_PROVIDER }}
+          service_account: ${{ vars.WIF_PREVIEW_SERVICE_ACCOUNT }}
       - if: steps.ready.outputs.ready == 'true'
         id: channel
         run: |

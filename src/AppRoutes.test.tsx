@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from './types/schema';
@@ -15,11 +15,14 @@ vi.mock('./features/tasks/TaskList', () => ({ TaskList: () => <p>Task list</p> }
 vi.mock('./features/map/GameMap', () => ({ GameMap: () => <p>Map</p> }));
 
 const task = { id: 'task-a', title: 'Task a', type: 'PHOTO', points: 20, isActive: true } as Task;
-let navigate: ReturnType<typeof useNavigate>;
-
 function Probe() {
-  navigate = useNavigate();
-  return <p data-testid="path">{useLocation().pathname}</p>;
+  const navigate = useNavigate();
+  return (
+    <>
+      <p data-testid="path">{useLocation().pathname}</p>
+      <button type="button" onClick={() => navigate(-1)}>Phone back</button>
+    </>
+  );
 }
 
 function renderAt(path: string) {
@@ -85,7 +88,7 @@ describe('AppRoutes', () => {
     act(() => useTaskStore.getState().setSelectedTask(task));
     expect(screen.getByTestId('path')).toHaveTextContent('/tasks/task-a');
 
-    act(() => navigate(-1));
+    fireEvent.click(screen.getByRole('button', { name: 'Phone back' }));
     expect(screen.getByTestId('path')).toHaveTextContent(/^\/tasks$/);
     expect(useTaskStore.getState().selectedTask).toBeNull();
   });

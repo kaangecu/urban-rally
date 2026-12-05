@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
 import { useEventStore } from './store/eventStore';
-import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
-import { TaskList } from './features/tasks/TaskList';
 import { TaskDetail } from './features/tasks/TaskDetail';
 import { TaskNotice } from './features/tasks/TaskNotice';
-import { GameMap } from './features/map/GameMap';
 import { AppHeader } from './components/navigation/AppHeader';
 import { BottomNav } from './components/navigation/BottomNav';
 import { OfflineBanner } from './components/ui/OfflineBanner';
@@ -14,7 +13,8 @@ import { applyTheme } from './utils/theme';
 
 function App() {
   const { isAuthenticated, team, tenant, logout } = useAuthStore();
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   
   // Real-time sync team data with Firestore
   useTeamSync();
@@ -35,9 +35,9 @@ function App() {
     }
   }, [tenant]);
 
-  // Show login screen if not authenticated
+  // Login screen (including /join/:code) when signed out
   if (!isAuthenticated || !team) {
-    return <TeamCodeLogin />;
+    return <AppRoutes />;
   }
 
   // Authenticated - show main app
@@ -53,19 +53,13 @@ function App() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 py-6 pb-32">
         <OfflineBanner />
-        {viewMode === 'list' ? (
-          <TaskList />
-        ) : (
-          <div className="h-[calc(100vh-200px)] -mx-4 -my-6">
-            <GameMap />
-          </div>
-        )}
+        <AppRoutes />
       </main>
 
       {/* Bottom Navigation */}
       <BottomNav
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        viewMode={pathname.startsWith('/map') ? 'map' : 'list'}
+        onViewModeChange={(mode) => navigate(mode === 'map' ? '/map' : '/tasks')}
       />
 
       {/* Task Detail Modal - Renders at document level with high z-index */}

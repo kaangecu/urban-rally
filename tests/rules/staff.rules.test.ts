@@ -272,3 +272,10 @@ describe('submission media', () => {
     await assertFails(uploadBytes(ref(owner().storage(), MEDIA), photo, { contentType: 'image/jpeg' }));
   });
 });
+
+describe('event controls (F6)', () => {
+  test('staff freeze and unfreeze only through setEventState, so the board can be rebuilt', async () => {
+    await assertFails(updateDoc(doc(owner().firestore(), 'events/welcome-week'), { leaderboardFrozen: true }));
+    await assertSucceeds(updateDoc(doc(owner().firestore(), 'events/welcome-week'), { isPaused: true }));
+  });
+});

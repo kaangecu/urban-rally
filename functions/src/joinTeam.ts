@@ -72,7 +72,8 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>(async (request)
     const matches = await tx.get(db.collection('teams').where('accessCode', '==', code).limit(1));
     if (!matches.empty) return matches.docs[0].ref;
 
-    tx.set(attemptsRef, inWindow ? { failures: attempts.failures + 1, windowStart: attempts.windowStart } : { failures: 1, windowStart: Date.now() });
+    // merge keeps teamId, the player's one-team record
+    tx.set(attemptsRef, inWindow ? { failures: attempts.failures + 1, windowStart: attempts.windowStart } : { failures: 1, windowStart: Date.now() }, { merge: true });
     return 'not-found';
   });
   if (lookup === 'blocked') {
@@ -85,9 +86,6 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>(async (request)
   const teamRef = lookup;
   const teamId = teamRef.id;
   const claims = (await auth.getUser(uid)).customClaims ?? {};
-  if (claims.teamId && claims.teamId !== teamId) {
-    throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
-  }
 
   const memberRef = teamRef.collection('members').doc(uid);
   const result = await db.runTransaction(async (tx) => {
@@ -97,11 +95,16 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>(async (request)
     // Joining again is a no-op, so a retry after a lost response is safe
     if ((await tx.get(memberRef)).exists) return result;
 
-    // The claims check above can't see a join to another team that is still
-    // running, so the uid's team is also kept here, inside the transaction
-    const joinedTeamId = (await tx.get(attemptsRef)).get('teamId') as string | undefined;
-    if (joinedTeamId && joinedTeamId !== teamId) {
-      throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
+    // One team per event. The uid's team is kept in its one-team record,
+    // read inside the transaction so a parallel join to another team can't
+    // slip past. A team at an earlier event doesn't count: the same phone
+    // can play Welcome Week and next month's rally.
+    const previousTeamId = ((await tx.get(attemptsRef)).get('teamId') ?? claims.teamId) as string | undefined;
+    if (previousTeamId && previousTeamId !== teamId) {
+      const previous = await tx.get(db.doc(`teams/${previousTeamId}`));
+      if (!previous.exists || previous.get('eventId') === team.eventId) {
+        throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
+      }
     }
 
     const [event, tenant] = await Promise.all([

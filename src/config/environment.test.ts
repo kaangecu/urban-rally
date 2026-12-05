@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMULATOR_PROJECT, PROJECTS, resolveFirebaseConfig } from './environment';
+import { EMULATOR_PROJECT, PROJECTS, buildNeedsFirebaseConfig, resolveFirebaseConfig } from './environment';
 
 const webConfig = (projectId: string) => ({
   VITE_FIREBASE_API_KEY: 'key',
@@ -42,5 +42,12 @@ describe('resolveFirebaseConfig', () => {
   it('a staging or production build ignores VITE_USE_EMULATOR', () => {
     const env = { ...webConfig(PROJECTS.staging), VITE_USE_EMULATOR: 'true' };
     expect(resolveFirebaseConfig(env, 'staging').projectId).toBe(PROJECTS.staging);
+  });
+
+  it('a deploy build checks the config even when it is empty, the plain CI build does not', () => {
+    expect(buildNeedsFirebaseConfig('production', { DEPLOY: 'true' })).toBe(true);
+    expect(buildNeedsFirebaseConfig('staging', {})).toBe(true);
+    expect(buildNeedsFirebaseConfig('production', { VITE_FIREBASE_PROJECT_ID: PROJECTS.production })).toBe(true);
+    expect(buildNeedsFirebaseConfig('production', {})).toBe(false);
   });
 });

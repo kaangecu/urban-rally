@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useAuthStore } from '../../store/authStore';
+import { useEventStore } from '../../store/eventStore';
 import { useTaskStore } from '../../store/taskStore';
 import { getTasksByEvent, getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
 import { useMapStore } from '../../store/mapStore';
@@ -12,9 +13,21 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { TaskCard } from './TaskCard';
 import { ClipboardList } from 'lucide-react';
+import type { Event } from '../../types/schema';
+
+/** Empty-list text: the start time while the event hasn't started, else a general hint */
+function emptyListText(event: Event | null): string {
+  if (!event || event.startDate.getTime() <= Date.now()) {
+    return 'Your organisers open tasks when the event starts. Check back then.';
+  }
+  const day = event.startDate.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const time = event.startDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `${event.name} starts ${day} at ${time}. Tasks open then.`;
+}
 
 export function TaskList() {
   const { team, tenant } = useAuthStore();
+  const event = useEventStore((state) => state.event);
   const { 
     tasks, 
     isLoading, 
@@ -124,11 +137,7 @@ export function TaskList() {
       {error && <Alert variant="danger" title="Tasks didn't load" text={error} />}
 
       {ready && tasks.length === 0 && (
-        <EmptyState
-          Icon={ClipboardList}
-          title="No tasks yet"
-          text="Your organisers open tasks when the event starts. Check back then."
-        />
+        <EmptyState Icon={ClipboardList} title="No tasks yet" text={emptyListText(event)} />
       )}
 
       {ready && tasks.length > 0 && filteredAndSortedTasks.length === 0 && (

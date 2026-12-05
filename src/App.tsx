@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
+import { useEventStore } from './store/eventStore';
 import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
 import { TaskList } from './features/tasks/TaskList';
 import { TaskDetail } from './features/tasks/TaskDetail';
@@ -17,6 +18,13 @@ function App() {
   
   // Real-time sync team data with Firestore
   useTeamSync();
+
+  // The team's event (map area, start time, name), read once
+  const event = useEventStore((state) => state.event);
+  const loadEvent = useEventStore((state) => state.loadEvent);
+  useEffect(() => {
+    if (team?.eventId) void loadEvent(team.eventId);
+  }, [team?.eventId, loadEvent]);
 
   useEffect(() => {
     // Apply tenant theme if already logged in
@@ -37,7 +45,7 @@ function App() {
     <div className="min-h-screen relative bg-bg bg-glow-header text-text">
       <AppHeader
         teamName={team.teamName || team.accessCode}
-        eventName={tenant?.name || 'UrbanRally'}
+        eventName={event?.name || tenant?.name || 'UrbanRally'}
         score={team.score}
         onLogout={logout}
       />

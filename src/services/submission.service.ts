@@ -55,15 +55,19 @@ const SHOWN_CODES = ['invalid-argument', 'failed-precondition', 'not-found', 'pe
  * task. The client never writes submissions or scores itself.
  */
 export async function submitTask({ task, team, file, answer, location, onProgress }: SubmitInput): Promise<SubmitOutcome> {
-  if (file) {
+  // A finished task's file is already in Storage, which is write-once
+  if (file && !team.completedTaskIds.includes(task.id)) {
     // Same path as storage.rules and submitTask
     const path = `submissions/${team.tenantId}/${team.eventId}/${team.id}/${task.id}`;
     const upload = task.type === 'VIDEO' ? uploadVideo : uploadImage;
     try {
       await upload(file, path, onProgress);
     } catch (error) {
-      console.error('Upload failed:', error);
-      throw new Error('Upload failed. Check your connection and try again.');
+      // Denied because an earlier attempt already uploaded it: submitTask checks the file
+      if ((error as { code?: string }).code !== 'storage/unauthorized') {
+        console.error('Upload failed:', error);
+        throw new Error('Upload failed. Check your connection and try again.');
+      }
     }
   }
 

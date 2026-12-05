@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import {
   assertFails,
   assertSucceeds,
@@ -66,9 +66,12 @@ describe('submission media', () => {
 
   test('a submitted file cannot be replaced or deleted', async () => {
     const storage = asPlayer();
-    await assertSucceeds(uploadBytes(ref(storage, SUBMISSION_A), photo, asJpeg));
-    await assertFails(uploadBytes(ref(storage, SUBMISSION_A), new Uint8Array([0xff, 0xd8, 0x00]), asJpeg));
-    await assertFails(deleteObject(ref(storage, SUBMISSION_A)));
+    // Its own path: clearStorage between tests doesn't always finish first
+    const path = 'submissions/esn-berlin/welcome-week/team-a/task-write-once';
+    await assertSucceeds(uploadBytes(ref(storage, path), photo, asJpeg));
+    await assertFails(uploadBytes(ref(storage, path), new Uint8Array([0xff, 0xd8, 0x00]), asJpeg));
+    // assertFails doesn't recognise the emulator's delete error, so check the code
+    await expect(deleteObject(ref(storage, path))).rejects.toMatchObject({ code: 'storage/unauthorized' });
   });
 
   test('non-media files are rejected', async () => {

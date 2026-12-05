@@ -20,7 +20,6 @@ import {
 } from 'firebase/firestore';
 
 const PLAYER = 'player-uid';
-const TEAMMATE = 'teammate-uid';
 const STRANGER = 'stranger-uid';
 // The claims joinTeam (B1) sets on a member's token
 const TEAM_A = { teamId: 'team-a', tenantId: 'esn-berlin' };

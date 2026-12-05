@@ -70,6 +70,8 @@ export function joinErrorMessage(error: unknown): string {
           return 'This team is full. Ask your organiser for another code.';
         case 'already-on-team':
           return 'You are already on another team. Ask an organiser to move you.';
+        case 'consent-outdated':
+          return 'The terms have changed. Loading the new version of the app…';
         default:
           return 'This event is not running right now. Ask your organiser.';
       }

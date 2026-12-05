@@ -3,15 +3,15 @@
  * GDPR-compliant privacy policy for German users (DSGVO)
  */
 
+import { CONSENT_VERSION } from '../../../shared/legal';
+
 export function PrivacyPolicy() {
   return (
     <div className="prose prose-sm max-w-none prose-invert">
       <h1 className="text-2xl font-bold mb-4 text-white">Datenschutzerklärung / Privacy Policy</h1>
       
       <p className="text-sm text-gray-400 mb-6">
-        Letzte Aktualisierung / Last Updated: {new Date().toLocaleDateString('de-DE')}
-        <br />
-        Version: 1.0
+        Version: {CONSENT_VERSION}
       </p>
 
       <div className="p-4 bg-blue-900/20 border-l-4 border-blue-500 mb-6">

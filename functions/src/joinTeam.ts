@@ -2,6 +2,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { memberConverter } from '../../shared/converters';
+import { CONSENT_VERSION } from '../../shared/legal';
 import type { Event, Member, Team, Tenant } from '../../shared/schema';
 
 // See docs/specs/data-model.md and login decisions 1 to 7.
@@ -22,7 +23,7 @@ export interface JoinTeamResult {
   eventId: string;
 }
 
-type Reason = 'already-on-team' | 'team-inactive' | 'event-inactive' | 'tenant-inactive' | 'team-full';
+type Reason = 'consent-outdated' | 'already-on-team' | 'team-inactive' | 'event-inactive' | 'tenant-inactive' | 'team-full';
 
 const refuse = (reason: Reason, message: string) => new HttpsError('failed-precondition', message, { reason });
 
@@ -36,6 +37,10 @@ function parseRequest(data: unknown): JoinTeamRequest {
   }
   if (typeof consentVersion !== 'string' || !consentVersion.trim()) {
     throw new HttpsError('invalid-argument', 'Accept the terms and privacy policy first.');
+  }
+  // A page loaded before the texts changed showed older terms (I4)
+  if (consentVersion.trim() !== CONSENT_VERSION) {
+    throw refuse('consent-outdated', 'The terms have changed. Reload the page and accept them again.');
   }
   return { code: code.trim().toUpperCase(), displayName: displayName.trim(), consentVersion: consentVersion.trim() };
 }

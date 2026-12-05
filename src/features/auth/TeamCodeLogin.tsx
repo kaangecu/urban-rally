@@ -18,11 +18,10 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { joinErrorMessage, joinTeamWithCode } from '../../services/team.service';
+import { loadNewestApp } from '../../utils/appUpdate';
 import { applyTenantTheme } from '../../services/tenant.service';
 import { sendEmailLink } from '../../services/emailLink';
-
-// Version of the terms and privacy texts a player accepts when joining
-const CONSENT_VERSION = '2026-10';
+import { CONSENT_VERSION } from '../../../shared/legal';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { TermsOfService } from '../../components/legal/TermsOfService';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';
@@ -153,7 +152,8 @@ export function TeamCodeLogin() {
     } catch (err) {
       console.error('Login error:', err);
       setError(joinErrorMessage(err));
-      const { code } = (err ?? {}) as { code?: string };
+      const { code, details } = (err ?? {}) as { code?: string; details?: { reason?: string } };
+      if (details?.reason === 'consent-outdated') void loadNewestApp();
       if (code === 'functions/not-found') setCurrentStep(1); // Back to the code step
     } finally {
       setIsSubmitting(false);

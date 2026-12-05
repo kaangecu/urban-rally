@@ -5,6 +5,8 @@ import { useAuthSession } from './hooks/useAuthSession';
 import { useEmailLinkSignIn } from './hooks/useEmailLinkSignIn';
 import { sendEmailLink } from './services/emailLink';
 import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
+import { ConsentUpdate } from './features/auth/ConsentUpdate';
+import { useConsentVersion } from './hooks/useConsentVersion';
 import { TaskList } from './features/tasks/TaskList';
 import { TaskDetail } from './features/tasks/TaskDetail';
 import { GameMap } from './features/map/GameMap';
@@ -13,12 +15,13 @@ import { applyTheme, isCyberpunkTheme } from './utils/theme';
 
 function App() {
   const { team, tenant } = useAuthStore();
-  const { status, logout } = useAuthSession();
+  const { status, logout, recheckTeam } = useAuthSession();
   useEmailLinkSignIn();
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   
   // Real-time sync team data with Firestore
   useTeamSync();
+  const consentVersion = useConsentVersion(status === 'join' ? undefined : team?.id, recheckTeam);
   
   // Check if current tenant uses cyberpunk theme
   const useCyberpunk = tenant ? isCyberpunkTheme(tenant) : false;
@@ -65,6 +68,8 @@ function App() {
         ? 'bg-[#050505] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-gray-900 via-[#050505] to-[#000000]' 
         : 'bg-gray-100'
     }`}>
+      <ConsentUpdate acceptedVersion={consentVersion} />
+
       {/* Header */}
       <header className={`${useCyberpunk ? 'glass-header' : 'bg-white'} shadow-sm sticky top-0 z-10`}>
         <div className="max-w-7xl mx-auto px-4 py-4">

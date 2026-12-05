@@ -12,7 +12,29 @@ export const MEMBER_DATA_DAYS = 90;
 
 const PERSONAL_SUBMISSION_FIELDS = { submittedBy: FieldValue.delete(), submittedLocation: FieldValue.delete() };
 
-/** Removes a player's account, or only their player claims if they are also staff. */
+/**
+ * Removes the accounts of an event's players, a thousand at a time. A staff
+ * account loses only its player claims. An account whose claims point to a
+ * team outside this event has joined a later game and is left alone.
+ */
+async function removeAccounts(uids: string[], teamIds: Set<string>) {
+  const auth = getAuth();
+  const toDelete: string[] = [];
+  for (let start = 0; start < uids.length; start += 100) {
+    const { users } = await auth.getUsers(uids.slice(start, start + 100).map((uid) => ({ uid })));
+    for (const user of users) {
+      const { teamId, tenantId: _tenant, ...rest } = user.customClaims ?? {};
+      if (typeof teamId === 'string' && !teamIds.has(teamId)) continue;
+      if (rest.staffRole) await auth.setCustomUserClaims(user.uid, rest);
+      else toDelete.push(user.uid);
+    }
+  }
+  for (let start = 0; start < toDelete.length; start += 1000) {
+    await auth.deleteUsers(toDelete.slice(start, start + 1000));
+  }
+}
+
+/** deleteMyData: the caller's own account, or only their player claims if they are staff. */
 async function removeAccount(uid: string) {
   const auth = getAuth();
   const user = await auth.getUser(uid).catch(() => null);
@@ -40,16 +62,39 @@ async function deleteMedia(db: Firestore, eventId: string, tenantId: string, now
 
 async function deleteMemberData(db: Firestore, eventId: string, now: Date) {
   const teams = await db.collection('teams').where('eventId', '==', eventId).get();
-  for (const team of teams.docs) {
-    const members = await team.ref.collection('members').get();
-    for (const member of members.docs) {
-      await member.ref.delete();
-      await db.doc(`joinAttempts/${member.id}`).delete();
-      await removeAccount(member.id);
-    }
+  const teamIds = new Set(teams.docs.map((team) => team.id));
+  const members = (await Promise.all(teams.docs.map((team) => team.ref.collection('members').get()))).flatMap((snap) => snap.docs);
+  const uids = members.map((member) => member.id);
+
+  // A one-team record that now points to a later event's team stays
+  const records = [];
+  for (let start = 0; start < uids.length; start += 400) {
+    records.push(...(await db.getAll(...uids.slice(start, start + 400).map((uid) => db.doc(`joinAttempts/${uid}`)))));
   }
+  const refs = [
+    ...members.map((member) => member.ref),
+    ...records.filter((record) => record.exists && !(record.get('teamId') && !teamIds.has(record.get('teamId')))).map((record) => record.ref),
+  ];
+  for (let start = 0; start < refs.length; start += 400) {
+    const batch = db.batch();
+    for (const ref of refs.slice(start, start + 400)) batch.delete(ref);
+    await batch.commit();
+  }
+  await removeAccounts(uids, teamIds);
+
   const submissions = await db.collection('submissions').where('eventId', '==', eventId).get();
   await updateAll(db, submissions.docs, { ...PERSONAL_SUBMISSION_FIELDS, updatedAt: now });
+}
+
+/** Wrong-code records of players who never joined a team, after a day. */
+async function deleteStaleJoinAttempts(db: Firestore, now: Date) {
+  const stale = await db.collection('joinAttempts').where('windowStart', '<', now.getTime() - DAY).get();
+  const refs = stale.docs.filter((doc) => !doc.get('teamId')).map((doc) => doc.ref);
+  for (let start = 0; start < refs.length; start += 400) {
+    const batch = db.batch();
+    for (const ref of refs.slice(start, start + 400)) batch.delete(ref);
+    await batch.commit();
+  }
 }
 
 /** One retention pass. Takes the clock so tests can move it. Safe to run again. */
@@ -70,9 +115,12 @@ export async function runRetention(now: Date): Promise<void> {
       await event.ref.update({ memberDataDeletedAt: now });
     }
   }
+  await deleteStaleJoinAttempts(db, now);
 }
 
-export const retention = onSchedule({ schedule: 'every day 03:00', timeZone: 'Europe/Berlin' }, async () => {
+// 9 minutes is the most a scheduled function may run. Every step is safe to
+// repeat, so a retry after a timeout picks up where the run stopped.
+export const retention = onSchedule({ schedule: 'every day 03:00', timeZone: 'Europe/Berlin', timeoutSeconds: 540, retryCount: 2 }, async () => {
   await runRetention(new Date());
 });
 

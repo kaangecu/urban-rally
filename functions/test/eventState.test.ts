@@ -98,6 +98,28 @@ describe('setEventState', () => {
     expect(await entry(eventId, teamId)).toMatchObject({ score: 10 });
   });
 
+  it('entries copy the team\'s score, so a wrong entry is put right by the next score or review', async () => {
+    const { eventId, teamId, submit } = await runningEvent();
+    await submit('a');
+    // An entry left behind by a race with unfreeze
+    await db.doc(`leaderboard/${eventId}/entries/${teamId}`).set({ teamName: 'Owls', score: 3, tasksCompleted: 0, lastUpdated: now });
+    await submit('b');
+    expect(await entry(eventId, teamId)).toMatchObject({ teamName: 'Owls', score: 20, tasksCompleted: 2 });
+    await db.doc(`leaderboard/${eventId}/entries/${teamId}`).update({ score: 99 });
+    await callFunction('reviewSubmission', { submissionId: `${teamId}_${eventId}-a`, decision: 'rejected' }, organiser);
+    expect(await entry(eventId, teamId)).toMatchObject({ score: 10, tasksCompleted: 1 });
+  });
+
+  it('unfreeze lists only teams that completed a task, like submitTask does', async () => {
+    const { eventId, teamId, submit } = await runningEvent();
+    await db.doc(`teams/${eventId}-idle`).set({ ...stamps, eventId, accessCode: `IDLE${count}`, teamName: 'Idle', memberCount: 1, score: 0, completedTaskIds: [], isActive: true });
+    await setState(eventId, 'freeze', organiser);
+    await submit('a');
+    await setState(eventId, 'unfreeze', organiser);
+    expect(await entry(eventId, teamId)).toMatchObject({ score: 10, tasksCompleted: 1 });
+    expect(await entry(eventId, `${eventId}-idle`)).toBeUndefined();
+  });
+
   it('refuses other tenants, players and unknown actions', async () => {
     const { eventId, teamId } = await runningEvent();
     const player = (await signInWithClaims(auth, { teamId, tenantId: TENANT })).idToken;

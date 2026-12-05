@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { initializeFirebase } from './services/firebase.service'
+import { initMonitoring } from './services/monitoring'
+
+// First, so errors during start-up are reported too (H5)
+initMonitoring()
 
 // Initialize Firebase before rendering app
 initializeFirebase()

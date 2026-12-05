@@ -35,3 +35,19 @@ export async function callFunction<T = unknown>(
   });
   return { status: response.status, body: (await response.json()) as CallableResponse<T>['body'] };
 }
+
+/** Signs in a new account whose token carries these custom claims. */
+export async function signInWithClaims(
+  auth: import('firebase-admin/auth').Auth,
+  claims: Record<string, unknown>,
+): Promise<{ idToken: string; uid: string }> {
+  const { uid } = await signInAnonymously();
+  await auth.setCustomUserClaims(uid, claims);
+  const token = await auth.createCustomToken(uid);
+  const response = await fetch(
+    `${AUTH_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, returnSecureToken: true }) },
+  );
+  const { idToken } = (await response.json()) as { idToken: string };
+  return { idToken, uid };
+}

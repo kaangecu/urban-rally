@@ -10,3 +10,4 @@ export { addEmail } from './addEmail';
 export { joinTeam } from './joinTeam';
 export { ping } from './ping';
 export { submitTask } from './submitTask';
+export { createTeams, moveMember, regenerateTeamCode } from './teams';

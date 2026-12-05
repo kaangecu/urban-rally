@@ -12,8 +12,20 @@
  *     APPCHECK_DEBUG_TOKEN (a debug token registered in App Check).
  *
  * codes.txt: one join code per line, for example from createTeams (F4).
- * Quiz answers are private, so quiz tasks get a wrong answer: the call costs
- * the same.
+ * --players-per-team (default 4): one phone submits, the others join the
+ * same team and keep the app's live team and leaderboard listeners open, so
+ * reads scale the way a real event does.
+ * Quiz answers are private. On the emulators they are read with the rules
+ * bypass, so quizzes are answered right and score; on staging quiz tasks get
+ * a wrong answer (the call costs about the same, the scoring write is skipped).
+ *
+ * Clean-up on staging: run the rehearsal in its own event (create it and its
+ * teams with createTeams), then delete what it left behind:
+ *   npx firebase firestore:delete --project urban-rally-539bd -r teams/<id>   (each team in codes.txt)
+ *   npx firebase firestore:delete --project urban-rally-539bd -r leaderboard/<eventId>
+ *   gcloud storage rm -r gs://<bucket>/submissions/<tenantId>/<eventId>/
+ * and the submissions with that eventId in the console. Or leave it: the
+ * nightly retention run deletes media after 30 days and players after 90.
  */
 
 import { readFileSync } from 'node:fs';
@@ -21,7 +33,7 @@ import { createInterface } from 'node:readline/promises';
 import { deleteApp, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import { CustomProvider, initializeAppCheck } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, getIdToken, getIdTokenResult, signInAnonymously } from 'firebase/auth';
-import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, query, where } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, onSnapshot, query, where } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { connectStorageEmulator, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { DEFAULT_PRICES, estimateCost, summarise, type Sample } from './lib/rehearsalStats';
@@ -39,6 +51,7 @@ function arg(name: string, fallback?: string): string {
 const codes = readFileSync(arg('codes'), 'utf8').split(/\s+/).filter(Boolean);
 const teamCount = Math.min(Number(arg('teams', String(codes.length))), codes.length);
 const minutes = Number(arg('minutes', '120'));
+const playersPerTeam = Math.max(1, Number(arg('players-per-team', '4')));
 
 const config: FirebaseOptions = EMULATOR
   ? { apiKey: 'demo-key', projectId: 'demo-urban-rally', storageBucket: 'demo-urban-rally.appspot.com', appId: '1:1:web:1' }
@@ -94,6 +107,43 @@ function connect(app: FirebaseApp) {
   return { auth, db, functions, storage };
 }
 
+/** Emulator only: the quiz answer, read past the rules with the emulator's owner token. */
+async function quizAnswer(taskId: string): Promise<string> {
+  if (!EMULATOR) return 'rehearsal';
+  const response = await fetch(
+    `http://127.0.0.1:8080/v1/projects/${config.projectId}/databases/(default)/documents/tasks/${taskId}/private/answer`,
+    { headers: { Authorization: 'Bearer owner' } },
+  );
+  const { fields } = (await response.json()) as { fields?: { quizCorrectAnswer?: Record<string, string> } };
+  const value = fields?.quizCorrectAnswer;
+  return value ? String(Object.values(value)[0]) : 'rehearsal';
+}
+
+/**
+ * A teammate's phone: joins the same team and keeps the team and
+ * leaderboard listeners the app keeps open. Every score is a read for each.
+ */
+async function watchTeam(index: number, player: number, code: string, endAt: number) {
+  const app = initializeApp(config, `team-${index}-player-${player}`);
+  const { auth, db, functions } = connect(app);
+  await signInAnonymously(auth);
+  const joined = await timed('joinTeam', () =>
+    httpsCallable(functions, 'joinTeam')({ code, displayName: `Rehearsal ${index + 1}.${player}`, consentVersion: process.env.CONSENT_VERSION ?? '2026-10' }),
+  );
+  usage.invocations++;
+  usage.reads += 5;
+  usage.writes += 3;
+  if (!joined) return deleteApp(app);
+  const { teamId, eventId } = joined.data as { teamId: string; eventId: string };
+  await getIdToken(auth.currentUser!, true);
+  const stopTeam = onSnapshot(doc(db, 'teams', teamId), () => { usage.reads += 1; });
+  const stopBoard = onSnapshot(collection(db, 'leaderboard', eventId, 'entries'), (snap) => { usage.reads += snap.docChanges().length; });
+  await sleep(Math.max(0, endAt - Date.now()));
+  stopTeam();
+  stopBoard();
+  await deleteApp(app);
+}
+
 async function playTeam(index: number, code: string, endAt: number) {
   const app = initializeApp(config, `team-${index}`);
   const { auth, db, functions, storage } = connect(app);
@@ -114,6 +164,9 @@ async function playTeam(index: number, code: string, endAt: number) {
   const tasks = (await getDocs(query(collection(db, 'tasks'), where('tenantId', '==', claims.tenantId), where('eventId', '==', eventId)))).docs;
   usage.reads += 1 + tasks.length;
 
+  const answers = new Map<string, string>();
+  for (const task of tasks) if (task.get('type') === 'QUIZ') answers.set(task.id, await quizAnswer(task.id));
+
   // Spread this team's tasks over the rest of the run, in a random order
   const gap = Math.max(0, (endAt - Date.now()) / Math.max(1, tasks.length));
   for (const task of tasks.sort(() => Math.random() - 0.5)) {
@@ -131,7 +184,7 @@ async function playTeam(index: number, code: string, endAt: number) {
     await timed('submitTask', () =>
       httpsCallable(functions, 'submitTask')({
         taskId: task.id,
-        ...(type === 'QUIZ' && { answer: 'rehearsal' }),
+        ...(type === 'QUIZ' && { answer: answers.get(task.id) }),
         location: { ...position, accuracy: 15 },
       }),
     );
@@ -155,14 +208,18 @@ async function main() {
     if (answer.trim() !== config.projectId) throw new Error('Cancelled.');
   }
 
-  console.log(`▶︎ ${teamCount} teams for ${minutes} min on ${EMULATOR ? 'the emulators' : config.projectId}`);
+  console.log(`▶︎ ${teamCount} teams of ${playersPerTeam} phones for ${minutes} min on ${EMULATOR ? 'the emulators' : config.projectId}`);
   const started = Date.now();
   const endAt = started + minutes * 60_000;
   // Teams arrive over the first tenth of the run, like at a real start
   await Promise.all(
     codes.slice(0, teamCount).map(async (code, index) => {
       await sleep(Math.random() * minutes * 6_000);
-      await playTeam(index, code, endAt).catch((error) => console.warn(`⚠️  team ${index + 1}: ${(error as Error).message}`));
+      const phones = [
+        playTeam(index, code, endAt),
+        ...Array.from({ length: playersPerTeam - 1 }, (_, player) => watchTeam(index, player + 2, code, endAt)),
+      ];
+      await Promise.all(phones.map((phone) => phone.catch((error) => console.warn(`⚠️  team ${index + 1}: ${(error as Error).message}`))));
     }),
   );
 

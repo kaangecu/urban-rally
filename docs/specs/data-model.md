@@ -24,7 +24,7 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 | `tasks/{taskId}/private/answer` | `quizCorrectAnswer: string \| number`, `quizTolerance?` (number quizzes) | staff | no client (C1) |
 | `teams/{teamId}` | `eventId`, `accessCode`, `teamName?`, `memberCount`, `score`, `completedTaskIds`, `isActive` | server (codes, score); staff (name, rules) | members, staff |
 | `teams/{teamId}/members/{uid}` | `teamId`, `displayName`, `email?`, `consentVersion`, `consentAt`, `joinedAt` | server on join; the member edits `displayName` and `email` | members of that team, staff |
-| `submissions/{teamId}_{taskId}` | `eventId`, `taskId`, `teamId`, `submittedBy` (uid), `mediaPath?` (storage path of the photo or video), `textResponse?`, `submittedLocation?` (`lat`, `lng`, `accuracy`), `status`, `pointsAwarded`, `reviewedBy?`, `reviewedAt?`, `reviewNotes?`, `submittedAt` | server (`submitTask`, review) | members, staff |
+| `submissions/{teamId}_{taskId}` | `eventId`, `taskId`, `teamId`, `submittedBy` (uid), `mediaPath?` (storage path of the photo or video), `textResponse?`, `submittedLocation?` (`lat`, `lng`, `accuracy`), `status`, `pointsAwarded`, `pointsEarned?` (set on reject, given back on re-approval), `reviewedBy?`, `reviewedAt?`, `reviewNotes?`, `submittedAt` | server (`submitTask`, review) | members, staff |
 | `leaderboard/{eventId}/entries/{teamId}` | `teamName`, `score`, `tasksCompleted`, `lastUpdated` | server | anyone |
 | `joinAttempts/{uid}` | `failures`, `windowStart`, `teamId?` | server (`joinTeam` rate limit and one team per player) | no client |
 

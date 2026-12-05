@@ -113,7 +113,8 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>(async (requ
       throw new HttpsError('permission-denied', 'You were moved to another team. Reopen the app to continue.');
     }
     const existing = await tx.get(submissionRef);
-    if (existing.exists) {
+    // A rejected submission (F5) reopens the task, so it can be done again
+    if (existing.exists && existing.get('status') !== 'rejected') {
       return { outcome: 'already-done', pointsAwarded: existing.get('pointsAwarded') ?? 0, isFuzzyMatch: false };
     }
     if (!check.isCorrect) return { outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false };
@@ -135,7 +136,7 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>(async (requ
       createdAt: now,
       updatedAt: now,
     };
-    tx.create(submissionRef, submissionConverter.toFirestore(submission));
+    tx.set(submissionRef, submissionConverter.toFirestore(submission));
     tx.update(teamSnap.ref, {
       score: FieldValue.increment(pointsAwarded),
       completedTaskIds: FieldValue.arrayUnion(taskId),

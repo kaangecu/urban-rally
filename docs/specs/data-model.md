@@ -64,7 +64,11 @@ A3 removes the dead rows (types, inventory, hints, sponsor, bonus, Stripe, billi
 
 ## Out of scope
 
-Migration: the dev project is reseeded (decision 7). Retention jobs (media 30 days, member data 90 days) are ticket I3. Invites (E3) are not in v1.
+Migration: the dev project is reseeded (decision 7). Invites (E3) are not in v1.
+
+## Retention (I3)
+
+The daily `retention` function counts from the event's `endDate`. After 30 days it deletes the event's photos and videos and clears `mediaPath`; after 90 days it deletes member docs, `joinAttempts` and player accounts, and clears `submittedBy` and `submittedLocation`. It stamps `mediaDeletedAt` and `memberDataDeletedAt` on the event. A staff account only loses its player claims. `deleteMyData` does the member part at once for the caller.
 
 ## End-to-end check
 

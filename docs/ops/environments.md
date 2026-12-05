@@ -8,7 +8,7 @@
 | Web config from | `.env.staging` locally, GitHub environment `staging` in CI | `.env.production` locally, GitHub environment `production` in CI |
 | Real players | never | yes |
 
-`src/config/environment.ts` maps each mode to its project. A staging build with the production config, or one with a value missing, fails at build time. `VITE_USE_EMULATOR=true npm run dev` always uses `demo-urban-rally`.
+`src/config/environment.ts` maps each mode to its project. A staging or production deploy build (`DEPLOY=true`, set by `build:prod` and the deploy workflows) with the other project's config, or with a value missing, fails at build time. The plain `npm run build` in CI has no Firebase config and skips the check. `VITE_USE_EMULATOR=true npm run dev` always uses `demo-urban-rally`.
 
 The web config (`VITE_FIREBASE_*`) is public: it ships in the app's JavaScript. It is still kept out of git so the two projects can't be mixed up by a commit. Access is protected by the security rules, App Check (H4) and the API key's website restriction, not by hiding the config.
 

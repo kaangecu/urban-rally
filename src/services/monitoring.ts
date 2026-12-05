@@ -53,7 +53,7 @@ export function initMonitoring(): void {
   if (!setup) return;
   Sentry.init({
     ...setup,
-    integrations: [Sentry.breadcrumbsIntegration({ console: false })],
+    beforeBreadcrumb: (crumb) => (crumb.category === 'console' ? null : crumb),
     beforeSend: (event: ErrorEvent) => scrubEvent(event),
   });
 }

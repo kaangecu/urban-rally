@@ -147,4 +147,24 @@ describe('moveMember', () => {
     expect((await call('moveMember', { uid: member, fromTeamId: 'move-c', toTeamId: 'move-d' }, otherStaff)).body.error?.status).toBe('PERMISSION_DENIED');
     expect((await call('moveMember', { uid: member, fromTeamId: 'move-c', toTeamId: 'move-d' }, player)).body.error?.status).toBe('PERMISSION_DENIED');
   });
+
+  it('a moved player cannot score for the old team with a token issued before the move', async () => {
+    await makeTeam('stale-from');
+    await makeTeam('stale-to');
+    await db.doc('tasks/stale-gps').set({
+      ...stamps, eventId: 'teams-event', title: 'GPS', description: 'GPS', type: 'GPS', points: 10,
+      requiresPhoto: false, requiresVideo: false, requiresText: false, isActive: true,
+    });
+    const { uid, idToken } = await signInWithClaims(auth, { teamId: 'stale-from', tenantId: TENANT });
+    await db.doc(`teams/stale-from/members/${uid}`).set({ ...stamps, id: uid, teamId: 'stale-from', displayName: 'Ada', consentVersion: '2026-10', consentAt: now, joinedAt: now });
+    await db.doc('teams/stale-from').update({ memberCount: 1 });
+    await db.doc(`joinAttempts/${uid}`).set({ teamId: 'stale-from' });
+    expect((await call('moveMember', { uid, fromTeamId: 'stale-from', toTeamId: 'stale-to' }, organiser)).body.error).toBeUndefined();
+
+    const location = { lat: 52.5, lng: 13.4, accuracy: 10 };
+    const { body } = await call('submitTask', { taskId: 'stale-gps', location }, idToken);
+    expect(body.error?.status).toBe('PERMISSION_DENIED');
+    expect((await db.doc('teams/stale-from').get()).get('score')).toBe(0);
+    expect((await db.doc('submissions/stale-from_stale-gps').get()).exists).toBe(false);
+  });
 });

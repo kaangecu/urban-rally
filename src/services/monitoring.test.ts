@@ -31,6 +31,24 @@ describe('scrubEvent', () => {
     const event = scrubEvent({ request: { url: 'https://app.example/join/ABCD2345?x=1' } });
     expect(event.request?.url).toBe('https://app.example/join/[code]?x=1');
   });
+
+  it('removes the one-time code and the rest of an email sign-in link', () => {
+    const link = 'https://app.example/?apiKey=AIzaX&oobCode=ONE-TIME&mode=signIn&continueUrl=https%3A%2F%2Fapp.example%2Fjoin%2FABCD2345&lang=en';
+    const event = scrubEvent({ request: { url: link }, breadcrumbs: [{ category: 'navigation', data: { from: '/', to: link } }] });
+    const text = JSON.stringify(event);
+    expect(text).not.toMatch(/ONE-TIME|AIzaX|ABCD2345/);
+    expect(event.request?.url).toContain('oobCode=[removed]');
+  });
+
+  it('drops console breadcrumbs, which can hold team objects and names', () => {
+    const event = scrubEvent({
+      breadcrumbs: [
+        { category: 'console', message: 'TaskSubmission rendered {"teamName":"Owls"}' },
+        { category: 'ui.click', message: 'button' },
+      ],
+    });
+    expect(event.breadcrumbs).toEqual([{ category: 'ui.click', message: 'button' }]);
+  });
 });
 
 describe('sentrySetup', () => {

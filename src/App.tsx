@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
-import { useAuthSession } from './hooks/useAuthSession';
+import { ANONYMOUS_LOGOUT_WARNING, logoutLosesTeam, useAuthSession } from './hooks/useAuthSession';
 import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
 import { TaskList } from './features/tasks/TaskList';
 import { TaskDetail } from './features/tasks/TaskDetail';
@@ -66,7 +66,10 @@ function App() {
                 </p>
               </div>
               <button
-                onClick={logout}
+                onClick={() => {
+                  if (logoutLosesTeam() && !window.confirm(ANONYMOUS_LOGOUT_WARNING)) return;
+                  void logout();
+                }}
                 className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                   useCyberpunk
                     ? 'glass-card-subtle neon-border text-white'

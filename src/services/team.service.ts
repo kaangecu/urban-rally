@@ -43,6 +43,15 @@ export async function joinTeamWithCode(request: JoinRequest): Promise<{ team: Te
   return loadTeam(data.teamId);
 }
 
+/**
+ * Frees the player's slot on their team (leaveTeam function). Used when an
+ * anonymous player logs out: that account can't sign in again, so its seat
+ * would stay taken.
+ */
+export async function leaveTeam(): Promise<void> {
+  await httpsCallable(getFirebaseFunctions(), 'leaveTeam')({});
+}
+
 /** Reads the team and its tenant. Needs the teamId claim on the token. */
 export async function loadTeam(teamId: string): Promise<{ team: Team; tenant: Tenant }> {
   const team = await getTeamById(teamId);

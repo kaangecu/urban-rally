@@ -68,3 +68,27 @@ export function estimateCost(usage: Usage, prices: Prices = DEFAULT_PRICES): num
     usage.uploadedGb * prices.perGbMonth
   );
 }
+
+/**
+ * Targets for a full rehearsal: 50 teams for 120 minutes (decided
+ * 2026-12-12, blocking question 13). The cost target only means something
+ * for a run of that size.
+ */
+export const TARGETS = {
+  submitTaskP95Ms: 1500,
+  errors: 0,
+  costUsd: 1,
+};
+
+/** One line per missed target; empty when the run meets them all. */
+export function missedTargets(report: Record<string, CallStats>, costUsd: number, targets = TARGETS): string[] {
+  const missed: string[] = [];
+  const p95 = report.submitTask?.p95;
+  if (p95 === undefined || p95 > targets.submitTaskP95Ms) {
+    missed.push(`submitTask p95 ${p95 ?? 'missing'} ms (target under ${targets.submitTaskP95Ms} ms)`);
+  }
+  const errors = Object.values(report).reduce((sum, stats) => sum + stats.errors, 0);
+  if (errors > targets.errors) missed.push(`${errors} errors (target ${targets.errors})`);
+  if (costUsd > targets.costUsd) missed.push(`cost $${costUsd.toFixed(2)} (target under $${targets.costUsd})`);
+  return missed;
+}

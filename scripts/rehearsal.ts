@@ -33,10 +33,10 @@ import { createInterface } from 'node:readline/promises';
 import { deleteApp, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import { CustomProvider, initializeAppCheck } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, getIdToken, getIdTokenResult, signInAnonymously } from 'firebase/auth';
-import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { connectStorageEmulator, getStorage, ref, uploadBytes } from 'firebase/storage';
-import { DEFAULT_PRICES, estimateCost, summarise, type Sample } from './lib/rehearsalStats';
+import { DEFAULT_PRICES, estimateCost, missedTargets, summarise, type Sample } from './lib/rehearsalStats';
 
 const EMULATOR = process.env.REHEARSAL_EMULATOR === 'true';
 const MEDIA_BYTES = 150 * 1024; // a compressed phone photo (appConfig.maxImageSize is 200 KB)
@@ -161,7 +161,14 @@ async function playTeam(index: number, code: string, endAt: number) {
   const teamId = claims.teamId as string;
   const team = await getDoc(doc(db, 'teams', teamId));
   const eventId = team.get('eventId') as string;
-  const tasks = (await getDocs(query(collection(db, 'tasks'), where('tenantId', '==', claims.tenantId), where('eventId', '==', eventId)))).docs;
+  // Same query as the app: the rules only return unlocked tasks of this event
+  const tasks = (await getDocs(query(
+    collection(db, 'tasks'),
+    where('tenantId', '==', claims.tenantId),
+    where('eventId', '==', eventId),
+    where('isActive', '==', true),
+    where('unlockAt', '<=', Timestamp.fromMillis(Date.now() - 60_000)),
+  ))).docs;
   usage.reads += 1 + tasks.length;
 
   const answers = new Map<string, string>();
@@ -227,9 +234,12 @@ async function main() {
   console.log(`\nDone in ${Math.round((Date.now() - started) / 1000)} s\n`);
   console.table(report);
   console.log('Estimated usage:', { ...usage, uploadedGb: Number(usage.uploadedGb.toFixed(3)) });
-  console.log(`Estimated cost: $${estimateCost(usage, DEFAULT_PRICES).toFixed(4)} (list prices, without compute time; check the billing report)`);
-  const failed = Object.values(report).reduce((sum, stats) => sum + stats.errors, 0);
-  process.exit(failed ? 1 : 0);
+  const cost = estimateCost(usage, DEFAULT_PRICES);
+  console.log(`Estimated cost: $${cost.toFixed(4)} (list prices, without compute time; check the billing report)`);
+  // The cost target is for a full run: 50 teams for 120 minutes
+  const missed = missedTargets(report, cost);
+  console.log(missed.length ? `\nMissed targets:\n- ${missed.join('\n- ')}` : '\nAll targets met');
+  process.exit(missed.length ? 1 : 0);
 }
 
 main().catch((error) => {

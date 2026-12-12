@@ -7,4 +7,5 @@ initializeApp();
 setGlobalOptions({ region: 'europe-west3', maxInstances: 10 });
 
 export { joinTeam } from './joinTeam';
+export { leaveTeam } from './leaveTeam';
 export { ping } from './ping';

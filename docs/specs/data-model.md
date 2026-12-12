@@ -27,6 +27,7 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 | `submissions/{teamId}_{taskId}` | `eventId`, `taskId`, `teamId`, `submittedBy` (uid), `mediaPath?` (storage path of the photo or video), `textResponse?`, `submittedLocation?` (`lat`, `lng`, `accuracy`), `status`, `pointsAwarded`, `reviewedBy?`, `reviewedAt?`, `reviewNotes?`, `submittedAt` | server (`submitTask`, review) | members, staff |
 | `leaderboard/{eventId}/entries/{teamId}` | `teamName`, `score`, `tasksCompleted`, `lastUpdated` | server | anyone |
 | `joinAttempts/{uid}` | `failures`, `windowStart`, `teamId?` | server (`joinTeam` rate limit and one team per player) | no client |
+| `quizAttempts/{teamId}_{taskId}` | `eventId`, `teamId`, `taskId`, `wrong` | server (`submitTask`, 3 wrong answers per team and task) | no client |
 
 - `TaskType` is `'GPS' | 'PHOTO' | 'VIDEO' | 'QUIZ'`, one value per kind.
 - Submission `status` is `'approved' | 'rejected'`. Photo and video score at once and an organiser can reject later, which takes the points back (answer 3). A wrong quiz answer writes nothing.

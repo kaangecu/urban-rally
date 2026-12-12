@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, useMap, Circle } from 'react-leaflet';
 import { DivIcon, type LatLngExpression } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -22,7 +22,8 @@ import { markerIcon } from './markerIcon';
 // Map controller component to handle center/zoom updates
 function MapController() {
   const map = useMap();
-  const { center, zoom } = useMapStore();
+  const center = useMapStore((state) => state.center);
+  const zoom = useMapStore((state) => state.zoom);
 
   useEffect(() => {
     if (center) {
@@ -69,8 +70,9 @@ interface TaskMarkerProps {
   selected: boolean;
 }
 
-function TaskMarker({ task, state, selected }: TaskMarkerProps) {
-  const { setSelectedMarkerId } = useMapStore();
+// memo: a location tick re-renders GameMap, but only markers whose state changed re-render
+const TaskMarker = memo(function TaskMarker({ task, state, selected }: TaskMarkerProps) {
+  const setSelectedMarkerId = useMapStore((state) => state.setSelectedMarkerId);
 
   if (!task.coordinates) return null;
 
@@ -93,10 +95,10 @@ function TaskMarker({ task, state, selected }: TaskMarkerProps) {
       )}
     </>
   );
-}
+});
 
 function TaskPeek({ task, completed, onClose }: { task: Task | null; completed: boolean; onClose: () => void }) {
-  const { setSelectedTask } = useTaskStore();
+  const setSelectedTask = useTaskStore((state) => state.setSelectedTask);
   if (!task) return null;
   const { label, Icon } = getTaskTypeInfo(task.type);
 
@@ -133,10 +135,19 @@ function TaskPeek({ task, completed, onClose }: { task: Task | null; completed: 
 }
 
 export function GameMap() {
-  const { team, tenant } = useAuthStore();
-  const { tasks } = useTaskStore();
+  const team = useAuthStore((state) => state.team);
+  const tenant = useAuthStore((state) => state.tenant);
+  const tasks = useTaskStore((state) => state.tasks);
   const tiles = getTileLayer(getThemeName(tenant));
-  const { center, zoom, userLocation, selectedMarkerId, setCenter, setSelectedMarkerId, setMapReady, focusOnUser } = useMapStore();
+  // One selector per value, so the map only re-renders for what it shows
+  const center = useMapStore((state) => state.center);
+  const zoom = useMapStore((state) => state.zoom);
+  const userLocation = useMapStore((state) => state.userLocation);
+  const selectedMarkerId = useMapStore((state) => state.selectedMarkerId);
+  const setCenter = useMapStore((state) => state.setCenter);
+  const setSelectedMarkerId = useMapStore((state) => state.setSelectedMarkerId);
+  const setMapReady = useMapStore((state) => state.setMapReady);
+  const focusOnUser = useMapStore((state) => state.focusOnUser);
 
   // Start on the event area; the player's own position takes over once known
   useEffect(() => {

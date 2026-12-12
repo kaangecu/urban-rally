@@ -36,7 +36,9 @@ export function useAuthSession() {
       } finally {
         setRestoring(false);
       }
-    } else if (forceRefresh && !claimedTeamId) {
+    } else if (!claimedTeamId && (forceRefresh || useAuthStore.getState().team)) {
+      // No claim means no team the rules would let this user read (an old
+      // client's team, a player an organiser moved, a fresh email sign-in)
       clear();
     }
   }, [clear]);

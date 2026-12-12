@@ -4,6 +4,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { submissionConverter } from '../../shared/converters';
 import { checkQuizAnswer, type QuizCheck } from '../../shared/quizValidation';
 import { leaderboardEntry } from './leaderboard';
+import { rushMinInstances } from './options';
 import type { QuizAnswer, Task, TaskSubmission } from '../../shared/schema';
 
 const MAX_ANSWER_LENGTH = 200;
@@ -58,7 +59,7 @@ const toDate = (value: unknown) => (value instanceof Timestamp ? value.toDate() 
  * The submission id teamId_taskId makes a repeated or parallel submit award
  * the points once.
  */
-export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>(async (request) => {
+export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstances: rushMinInstances }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const { teamId, tenantId } = request.auth.token as { teamId?: string; tenantId?: string };
   if (typeof teamId !== 'string' || typeof tenantId !== 'string') {
@@ -79,8 +80,20 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>(async (requ
     throw new HttpsError('not-found', 'Unknown task.');
   }
 
+  // Same path the client uploads to (storage.rules)
+  const mediaPath = task.type === 'QUIZ' || task.type === 'GPS' ? undefined : `submissions/${tenantId}/${eventId}/${teamId}/${taskId}`;
+  if (task.type === 'QUIZ' && !answer) throw new HttpsError('invalid-argument', 'Enter an answer.');
+  if (task.type === 'GPS' && !location) throw new HttpsError('invalid-argument', 'Your position is needed for this task.');
+
+  // The event and the answer key or upload are read in one round trip
+  const [eventSnap, keySnap, mediaExists] = await Promise.all([
+    db.doc(`events/${eventId}`).get(),
+    task.type === 'QUIZ' ? db.doc(`tasks/${taskId}/private/answer`).get() : undefined,
+    mediaPath ? getStorage().bucket().file(mediaPath).exists().then(([exists]) => exists) : undefined,
+  ]);
+
   const now = new Date();
-  const event = (await db.doc(`events/${eventId}`).get()).data();
+  const event = eventSnap.data();
   const opens = [toDate(event?.startDate), toDate(task.unlockAt)];
   const closes = [toDate(event?.endDate), toDate(task.expiresAt)];
   if (event?.isPaused) throw new HttpsError('failed-precondition', 'The event is paused. Wait for the organisers.');
@@ -89,19 +102,12 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>(async (requ
   }
 
   let check: QuizCheck = { isCorrect: true, isFuzzyMatch: false, pointsMultiplier: 1 };
-  let mediaPath: string | undefined;
   if (task.type === 'QUIZ') {
-    if (!answer) throw new HttpsError('invalid-argument', 'Enter an answer.');
-    const key = (await db.doc(`tasks/${taskId}/private/answer`).get()).data() as QuizAnswer | undefined;
+    const key = keySnap?.data() as QuizAnswer | undefined;
     if (!key) throw new HttpsError('failed-precondition', 'This quiz has no answer set. Tell an organiser.');
-    check = checkQuizAnswer(answer, { quizType: task.quizType, ...key });
-  } else if (task.type === 'GPS') {
-    if (!location) throw new HttpsError('invalid-argument', 'Your position is needed for this task.');
-  } else {
-    // Same path the client uploads to (storage.rules)
-    mediaPath = `submissions/${tenantId}/${eventId}/${teamId}/${taskId}`;
-    const [exists] = await getStorage().bucket().file(mediaPath).exists();
-    if (!exists) throw new HttpsError('failed-precondition', 'Upload your photo or video first.');
+    check = checkQuizAnswer(answer!, { quizType: task.quizType, ...key });
+  } else if (mediaPath && !mediaExists) {
+    throw new HttpsError('failed-precondition', 'Upload your photo or video first.');
   }
 
   const submissionRef = db.doc(`submissions/${teamId}_${taskId}`);

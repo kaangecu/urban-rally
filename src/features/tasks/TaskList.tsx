@@ -42,15 +42,21 @@ export function TaskList() {
   const userLocation = useMapStore((state) => state.userLocation);
   useTrackUserLocation();
 
-  // Load tasks on mount
+  // Read the tasks once per event. Not on every team snapshot (a new team
+  // object after each score change) or each time the list opens again.
+  const eventId = team?.eventId;
+  const tenantId = team?.tenantId;
+  const hasTenant = !!tenant;
   useEffect(() => {
-    if (!team || !tenant) return;
+    if (!eventId || !tenantId || !hasTenant) return;
+    const loaded = useTaskStore.getState();
+    if (loaded.tasksEventId === eventId && loaded.tasks.length > 0) return;
 
     const loadTasks = async () => {
       setLoading(true);
       try {
-        const fetchedTasks = await getTasksByEvent(team.eventId, team.tenantId);
-        setTasks(fetchedTasks);
+        const fetchedTasks = await getTasksByEvent(eventId, tenantId);
+        setTasks(fetchedTasks, eventId);
       } catch (err) {
         console.error('Failed to load tasks:', err);
         setError('Failed to load tasks. Please try again.');
@@ -60,7 +66,7 @@ export function TaskList() {
     };
 
     loadTasks();
-  }, [team, tenant]);
+  }, [eventId, tenantId, hasTenant, setLoading, setTasks, setError]);
 
   // Nearest first once the player's location is known
   const effectiveSort = userLocation ? 'distance' : sortBy;

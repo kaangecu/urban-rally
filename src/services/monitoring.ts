@@ -4,7 +4,6 @@
  * codes, sign-in link codes and console output are removed in beforeSend.
  * Also set "Prevent storing of IP addresses" in the Sentry project (docs/ops/monitoring.md).
  */
-import * as Sentry from '@sentry/react';
 import type { ErrorEvent, Event } from '@sentry/react';
 
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
@@ -51,9 +50,16 @@ export function sentrySetup(env: Record<string, string | boolean | undefined>, m
 export function initMonitoring(): void {
   const setup = sentrySetup(import.meta.env, import.meta.env.MODE);
   if (!setup) return;
-  Sentry.init({
-    ...setup,
-    beforeBreadcrumb: (crumb) => (crumb.category === 'console' ? null : crumb),
-    beforeSend: (event: ErrorEvent) => scrubEvent(event),
-  });
+  // Loaded only when a DSN is set, as its own chunk (precached by the service
+  // worker), so players don't download Sentry with the first screen. Errors in
+  // the moments before it loads are not reported.
+  void import('./sentryInit')
+    .then(({ init }) =>
+      init({
+        ...setup,
+        beforeBreadcrumb: (crumb) => (crumb.category === 'console' ? null : crumb),
+        beforeSend: (event: ErrorEvent) => scrubEvent(event),
+      }),
+    )
+    .catch((error) => console.warn('Error reporting could not load', error));
 }

@@ -25,7 +25,9 @@ import { getBytes, ref, uploadBytes } from 'firebase/storage';
 
 const TENANT = 'esn-berlin';
 const OTHER = 'other-org';
-const MEDIA = `submissions/${TENANT}/welcome-week/team-a/task-1`;
+// Not task-1: storage.rules.test uploads there, and write-once media refuses a
+// second upload when clearStorage hasn't removed this file yet
+const MEDIA = `submissions/${TENANT}/welcome-week/team-a/task-staff`;
 const OTHER_MEDIA = `submissions/${OTHER}/other-event/team-x/other-task`;
 
 let env: RulesTestEnvironment;

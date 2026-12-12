@@ -2,7 +2,7 @@
  * Makes an existing account staff of one tenant, or removes it (E1).
  * The person signs in once by email link first, so the email is verified.
  *
- *   npm run grant-staff -- --email kim@example.org --tenant esn-berlin [--role owner|organiser]
+ *   npm run grant-staff -- --email kim@example.org --tenant esn-berlin --role owner|organiser
  *   npm run grant-staff -- --email kim@example.org --tenant esn-berlin --remove
  *
  * Emulator: set FIREBASE_AUTH_EMULATOR_HOST (npm run emulators). Real project:

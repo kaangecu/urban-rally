@@ -10,8 +10,8 @@ describe('parseGrantArgs', () => {
     });
   });
 
-  it('defaults to owner, the first role a tenant needs', () => {
-    expect(parseGrantArgs(['--email', 'a@b.de', '--tenant', 'esn-berlin']).role).toBe('owner');
+  it('needs --role, so owner is never granted by accident', () => {
+    expect(() => parseGrantArgs(['--email', 'a@b.de', '--tenant', 'esn-berlin'])).toThrow(/Pass --role/);
   });
 
   it('reads --remove with no role', () => {

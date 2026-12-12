@@ -105,11 +105,24 @@ describe('joinTeam', () => {
 
     expect(response.body.result).toEqual({ teamId: 'team-claims', tenantId: 'join-org', eventId: 'join-event' });
     const user = await getAuth(app).getUser(uid);
-    expect(user.customClaims).toEqual({ teamId: 'team-claims', tenantId: 'join-org' });
+    expect(user.customClaims).toEqual({ teamId: 'team-claims', tenantId: 'join-org', eventId: 'join-event' });
     const member = (await db.doc(`teams/team-claims/members/${uid}`).get()).data();
     expect(member).toMatchObject({ teamId: 'team-claims', tenantId: 'join-org', displayName: 'Ada', consentVersion: '2026-10' });
     expect(member?.consentAt).toBeDefined();
     expect(member).not.toHaveProperty('staffRole');
+  });
+
+  it('keeps staff claims the account already has', async () => {
+    await seedTeam('team-staff', 'STAFFHHH');
+    const { idToken, uid } = await signInAnonymously();
+    await getAuth(app).setCustomUserClaims(uid, { staffTenantId: 'join-org', staffRole: 'owner' });
+
+    await join('STAFFHHH', idToken);
+
+    const user = await getAuth(app).getUser(uid);
+    expect(user.customClaims).toEqual({
+      staffTenantId: 'join-org', staffRole: 'owner', teamId: 'team-staff', tenantId: 'join-org', eventId: 'join-event',
+    });
   });
 
   it('treats the same join twice as a no-op', async () => {

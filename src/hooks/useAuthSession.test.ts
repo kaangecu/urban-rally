@@ -117,4 +117,15 @@ describe('useAuthSession', () => {
 
     await vi.waitFor(() => expect(useAuthStore.getState().team?.id).toBe('team-1'));
   });
+
+  it('drops a stored team when the token has no teamId claim', async () => {
+    useAuthStore.setState({ team });
+    const { result } = renderHook(() => useAuthSession());
+
+    emitAuth({ uid: 'u1' });
+
+    await vi.waitFor(() => expect(result.current.status).toBe('join'));
+    expect(useAuthStore.getState().team).toBeNull();
+    expect(auth.loadTeam).not.toHaveBeenCalled();
+  });
 });

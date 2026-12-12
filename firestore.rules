@@ -75,18 +75,16 @@ service cloud.firestore {
     }
 
     // ====================================
-    // SUBMISSIONS: teams submit for review, never approve themselves
+    // SUBMISSIONS: written only by functions (submitTask, review)
     // ====================================
 
     match /submissions/{submissionId} {
       allow read: if isMemberOf(resource.data.teamId);
 
-      allow create: if isMemberOf(request.resource.data.teamId)
-        && inTenant(request.resource.data.tenantId)
-        && request.resource.data.status == 'pending'
-        && !('pointsAwarded' in request.resource.data);
-
-      allow update, delete: if false;
+      // Only submitTask creates submissions (blocking question 1), so a
+      // player can't block their team's task or plant a fake pending one
+      // for an organiser to approve.
+      allow create, update, delete: if false;
     }
 
     // ====================================

@@ -238,8 +238,8 @@ describe('submissions', () => {
     status: 'pending',
   };
 
-  test('a player can submit for their own team as pending', async () => {
-    await assertSucceeds(setDoc(doc(asPlayer(), 'submissions/sub-a'), pending));
+  test('a player cannot create a submission from the client, even as pending', async () => {
+    await assertFails(setDoc(doc(asPlayer(), 'submissions/sub-a'), pending));
   });
 
   test('a player cannot approve their own submission or award points', async () => {

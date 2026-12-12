@@ -22,6 +22,9 @@ const TYPES: Record<TaskType, TaskTypeInfo> = {
   WILDCARD: { label: 'Wildcard', Icon: Sparkles },
 };
 
+/** Every icon getTaskTypeInfo can return */
+export const TASK_TYPE_ICONS: LucideIcon[] = [...new Set([...Object.values(TYPES).map((info) => info.Icon), Sparkles])];
+
 export function getTaskTypeInfo(type: TaskType): TaskTypeInfo {
   return TYPES[type] ?? { label: 'Task', Icon: Sparkles };
 }

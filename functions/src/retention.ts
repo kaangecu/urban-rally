@@ -25,7 +25,7 @@ async function removeAccounts(uids: string[], teamIds: Set<string>) {
   for (let start = 0; start < uids.length; start += 100) {
     const { users } = await auth.getUsers(uids.slice(start, start + 100).map((uid) => ({ uid })));
     for (const user of users) {
-      const { teamId, tenantId: _tenant, ...rest } = user.customClaims ?? {};
+      const { teamId, tenantId: _tenant, eventId: _event, ...rest } = user.customClaims ?? {};
       if (typeof teamId === 'string' && !teamIds.has(teamId)) continue;
       if (rest.staffRole) await auth.setCustomUserClaims(user.uid, rest);
       else toDelete.push(user.uid);
@@ -41,7 +41,7 @@ async function removeAccount(uid: string) {
   const auth = getAuth();
   const user = await auth.getUser(uid).catch(() => null);
   if (!user) return;
-  const { teamId: _team, tenantId: _tenant, ...rest } = user.customClaims ?? {};
+  const { teamId: _team, tenantId: _tenant, eventId: _event, ...rest } = user.customClaims ?? {};
   if (rest.staffRole) await auth.setCustomUserClaims(uid, rest);
   else await auth.deleteUser(uid);
 }

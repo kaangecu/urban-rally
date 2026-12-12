@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getFirebaseAuth } from '../services/firebase.service';
-import { loadTeam } from '../services/team.service';
+import { leaveTeam, loadTeam } from '../services/team.service';
 import { useAuthStore } from '../store/authStore';
 
 export type AuthStatus = 'loading' | 'join' | 'game';
+
+export const ANONYMOUS_LOGOUT_WARNING =
+  "You haven't saved an email, so you can't come back to this team after logging out. Log out anyway?";
+
+/** True when logging out loses the team for good (no email saved). */
+export function logoutLosesTeam(): boolean {
+  return getFirebaseAuth().currentUser?.isAnonymous ?? false;
+}
 
 /**
  * Firebase Auth decides whether the player is logged in, and the teamId
@@ -55,6 +63,10 @@ export function useAuthSession() {
   }, [clear]);
 
   const logout = async () => {
+    // An anonymous account can't sign in again, so give its seat back first
+    if (logoutLosesTeam()) {
+      await leaveTeam().catch((error) => console.error('[useAuthSession] leaveTeam failed', error));
+    }
     clear();
     await signOut(getFirebaseAuth());
   };

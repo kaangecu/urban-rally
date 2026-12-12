@@ -62,6 +62,8 @@ export function buildSeed(now: Date) {
       requiresText: false,
       order: index + 1,
       isActive: true,
+      // Players only see unlocked tasks, and the rules need the field (B2)
+      unlockAt: event.startDate,
       ...seed,
     });
     if (answer) answers[id] = answer;

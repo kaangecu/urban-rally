@@ -8,6 +8,7 @@ setGlobalOptions({ region: 'europe-west3', maxInstances: 10 });
 
 export { addEmail } from './addEmail';
 export { joinTeam } from './joinTeam';
+export { leaveTeam } from './leaveTeam';
 export { ping } from './ping';
 export { setEventState } from './setEventState';
 export { deleteMyData, retention } from './retention';

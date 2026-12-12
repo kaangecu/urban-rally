@@ -28,8 +28,9 @@ export function parseGrantArgs(args: string[]): GrantArgs {
   if (!email) throw new Error('Pass --email <address of the staff account>.');
   if (!tenantId) throw new Error('Pass --tenant <tenant id>.');
   if (args.includes('--remove')) return { email, tenantId, role: null };
-  const role = valueOf(args, '--role') ?? 'owner';
-  if (role !== 'owner' && role !== 'organiser') throw new Error('--role must be owner or organiser.');
+  // No default: owner is the strongest role, so it is never granted by accident
+  const role = valueOf(args, '--role');
+  if (role !== 'owner' && role !== 'organiser') throw new Error('Pass --role, which must be owner or organiser.');
   return { email, tenantId, role };
 }
 

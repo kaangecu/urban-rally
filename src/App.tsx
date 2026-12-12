@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
-import { useAuthSession } from './hooks/useAuthSession';
+import { ANONYMOUS_LOGOUT_WARNING, logoutLosesTeam, useAuthSession } from './hooks/useAuthSession';
 import { useEmailLinkSignIn } from './hooks/useEmailLinkSignIn';
 import { sendEmailLink } from './services/emailLink';
 import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
@@ -38,15 +38,13 @@ function App() {
     if (!email?.trim()) return;
     try {
       await sendEmailLink(email);
-      window.alert(`Sent. Open the link in the email to ${email.trim()} on any phone to come back to your team.`);
+      window.alert(`Sent. Open the link in the email to ${email.trim()} on this phone to save your progress. After that, a new link brings you back on any phone.`);
     } catch (error) {
       const code = (error as { code?: string }).code;
       window.alert(
-        code === 'functions/already-exists'
-          ? 'Another player already uses this email.'
-          : code === 'functions/invalid-argument'
-            ? 'That email address does not look right.'
-            : 'Could not send the link. Please try again.'
+        code === 'auth/invalid-email'
+          ? 'That email address does not look right.'
+          : 'Could not send the link. Please try again.'
       );
     }
   };
@@ -98,7 +96,10 @@ function App() {
                 Save progress
               </button>
               <button
-                onClick={logout}
+                onClick={() => {
+                  if (logoutLosesTeam() && !window.confirm(ANONYMOUS_LOGOUT_WARNING)) return;
+                  void logout();
+                }}
                 className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                   useCyberpunk
                     ? 'glass-card-subtle neon-border text-white'

@@ -38,15 +38,13 @@ function App() {
     if (!email?.trim()) return;
     try {
       await sendEmailLink(email);
-      window.alert(`Sent. Open the link in the email to ${email.trim()} on any phone to come back to your team.`);
+      window.alert(`Sent. Open the link in the email to ${email.trim()} on this phone to save your progress. After that, a new link brings you back on any phone.`);
     } catch (error) {
       const code = (error as { code?: string }).code;
       window.alert(
-        code === 'functions/already-exists'
-          ? 'Another player already uses this email.'
-          : code === 'functions/invalid-argument'
-            ? 'That email address does not look right.'
-            : 'Could not send the link. Please try again.'
+        code === 'auth/invalid-email'
+          ? 'That email address does not look right.'
+          : 'Could not send the link. Please try again.'
       );
     }
   };

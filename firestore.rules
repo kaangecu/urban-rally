@@ -39,7 +39,12 @@ service cloud.firestore {
     match /tasks/{taskId} {
       // Quiz answers live in tasks/{id}/private/answer. No rule matches that
       // path, so clients can never read or write it; only functions can.
-      allow read: if inTenant(resource.data.tenantId);
+      // Players read only tasks of their own event (eventId claim from
+      // joinTeam) that have unlocked. A list query has to filter on unlockAt
+      // too, so every task needs unlockAt (the event start when it has no own time).
+      allow read: if inTenant(resource.data.tenantId)
+        && resource.data.eventId == request.auth.token.eventId
+        && resource.data.unlockAt <= request.time;
       allow write: if false;
     }
 
@@ -70,18 +75,16 @@ service cloud.firestore {
     }
 
     // ====================================
-    // SUBMISSIONS: teams submit for review, never approve themselves
+    // SUBMISSIONS: written only by functions (submitTask, review)
     // ====================================
 
     match /submissions/{submissionId} {
       allow read: if isMemberOf(resource.data.teamId);
 
-      allow create: if isMemberOf(request.resource.data.teamId)
-        && inTenant(request.resource.data.tenantId)
-        && request.resource.data.status == 'pending'
-        && !('pointsAwarded' in request.resource.data);
-
-      allow update, delete: if false;
+      // Only submitTask creates submissions (blocking question 1), so a
+      // player can't block their team's task or plant a fake pending one
+      // for an organiser to approve.
+      allow create, update, delete: if false;
     }
 
     // ====================================

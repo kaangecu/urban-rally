@@ -39,7 +39,10 @@ service firebase.storage {
     
     // Task Submissions - path without fileName segment
     match /submissions/{tenantId}/{eventId}/{teamId}/{taskId} {
-      allow write: if isTeamMember(tenantId, teamId)
+      // Write-once: submitTask approves the file that is there, so it can't
+      // be swapped or removed afterwards (only the Admin SDK can)
+      allow create: if resource == null
+                   && isTeamMember(tenantId, teamId)
                    && ((isImage() && isValidImageSize()) || (isVideo() && isValidVideoSize()));
       // The submitting team, and the tenant's staff for review
       allow read: if isTeamMember(tenantId, teamId) || isStaff(tenantId);

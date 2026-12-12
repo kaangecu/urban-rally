@@ -3,6 +3,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { memberConverter } from '../../shared/converters';
 import { CONSENT_VERSION } from '../../shared/legal';
+import { rushMinInstances } from './options';
 import type { Event, Member, Team, Tenant } from '../../shared/schema';
 
 // See docs/specs/data-model.md and login decisions 1 to 7.
@@ -50,7 +51,7 @@ function parseRequest(data: unknown): JoinTeamRequest {
  * rules trust (team, tenant, claims) comes from the server; the caller only
  * supplies the code, their name and the consent version they accepted.
  */
-export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>(async (request) => {
+export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances: rushMinInstances }, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in first.');
   }

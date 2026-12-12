@@ -7,9 +7,13 @@ import { PROJECT_ID, callFunction, signInAnonymously } from './emulator';
 let app: App;
 let db: Firestore;
 
-/** An anonymous user who joined team-mail, with a fresh token carrying the claims. */
-async function member() {
+/**
+ * A user who joined team-mail, with a fresh token carrying the claims. With
+ * an email, the account has it verified, as after opening the sign-in link.
+ */
+async function member(email?: string) {
   const { uid } = await signInAnonymously();
+  if (email) await getAuth(app).updateUser(uid, { email, emailVerified: true });
   await getAuth(app).setCustomUserClaims(uid, { teamId: 'team-mail', tenantId: 'mail-org' });
   await db.doc(`teams/team-mail/members/${uid}`).set({ teamId: 'team-mail', tenantId: 'mail-org', displayName: 'Ada' });
   const token = await getAuth(app).createCustomToken(uid);
@@ -42,42 +46,25 @@ describe('addEmail', () => {
     expect((await addEmail('ada@example.com', idToken)).body.error?.status).toBe('PERMISSION_DENIED');
   });
 
-  it('rejects an invalid email', async () => {
-    const { idToken } = await member();
-    expect((await addEmail('not-an-email', idToken)).body.error?.status).toBe('INVALID_ARGUMENT');
-  });
-
-  it('puts the email on the same uid, unverified, and on the member doc', async () => {
+  it('refuses an account without a verified email', async () => {
     const { uid, idToken } = await member();
 
-    const response = await addEmail(' Ada.Lovelace@Example.com ', idToken);
-
-    expect(response.status).toBe(200);
-    const user = await getAuth(app).getUser(uid);
-    expect(user.email).toBe('ada.lovelace@example.com');
-    expect(user.emailVerified).toBe(false);
-    expect(user.customClaims).toEqual({ teamId: 'team-mail', tenantId: 'mail-org' });
-    expect((await db.doc(`teams/team-mail/members/${uid}`).get()).get('email')).toBe('ada.lovelace@example.com');
-  });
-
-  it('refuses an email another player already uses', async () => {
-    const first = await member();
-    const second = await member();
-    await addEmail('taken@example.com', first.idToken);
-
-    const response = await addEmail('taken@example.com', second.idToken);
-
-    expect(response.body.error?.status).toBe('ALREADY_EXISTS');
-    expect((await getAuth(app).getUser(second.uid)).email).toBeUndefined();
-  });
-
-  it('refuses to replace an email that is already verified', async () => {
-    const { uid, idToken } = await member();
-    await getAuth(app).updateUser(uid, { email: 'verified@example.com', emailVerified: true });
-
-    const response = await addEmail('new@example.com', idToken);
+    const response = await addEmail('victim@example.com', idToken);
 
     expect(response.body.error?.status).toBe('FAILED_PRECONDITION');
-    expect((await getAuth(app).getUser(uid)).email).toBe('verified@example.com');
+    expect((await getAuth(app).getUser(uid)).email).toBeUndefined();
+    expect((await db.doc(`teams/team-mail/members/${uid}`).get()).get('email')).toBeUndefined();
+  });
+
+  it('copies the verified email to the member doc and ignores the email sent', async () => {
+    const { uid, idToken } = await member('Ada.Lovelace@Example.com');
+
+    const response = await addEmail('someone-else@example.com', idToken);
+
+    expect(response.status).toBe(200);
+    expect((await db.doc(`teams/team-mail/members/${uid}`).get()).get('email')).toBe('ada.lovelace@example.com');
+    const user = await getAuth(app).getUser(uid);
+    expect(user.email).toBe('ada.lovelace@example.com');
+    expect(user.customClaims).toEqual({ teamId: 'team-mail', tenantId: 'mail-org' });
   });
 });

@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 const MESSAGES = {
   expired: 'This sign-in link has expired or was already used. Ask for a new one from the game.',
   'wrong-email': 'That email does not match the sign-in link. Open the link again and check the address.',
+  'email-in-use': 'This email already belongs to another player account, so it was not added to this one.',
 } as const;
 
 // A link's code works once, so React's StrictMode double effect must not use it twice
@@ -24,7 +25,9 @@ export function useEmailLinkSignIn() {
         if (result === 'none') return;
         // Drop the one-time code from the address bar
         window.history.replaceState(null, '', window.location.pathname);
-        if (result === 'expired' || result === 'wrong-email') useAuthStore.getState().setError(MESSAGES[result]);
+        if (result === 'expired' || result === 'wrong-email' || result === 'email-in-use') {
+          useAuthStore.getState().setError(MESSAGES[result]);
+        }
       })
       .catch((error) => {
         console.error('[useEmailLinkSignIn]', error);

@@ -8,6 +8,9 @@ import { rushMinInstances } from './options';
 import type { QuizAnswer, Task, TaskSubmission } from '../../shared/schema';
 
 const MAX_ANSWER_LENGTH = 200;
+// Wrong quiz answers per team and task (blocking question 3). Without a
+// limit a team could try every multiple-choice option.
+export const MAX_QUIZ_TRIES = 3;
 
 interface Location {
   lat: number;
@@ -25,6 +28,8 @@ export interface SubmitTaskResult {
   outcome: 'completed' | 'already-done' | 'wrong';
   pointsAwarded: number;
   isFuzzyMatch: boolean;
+  /** Quiz tries left after a wrong answer */
+  attemptsLeft?: number;
 }
 
 const isFiniteIn = (value: unknown, min: number, max: number) =>
@@ -111,21 +116,33 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
   }
 
   const submissionRef = db.doc(`submissions/${teamId}_${taskId}`);
+  const triesRef = db.doc(`quizAttempts/${teamId}_${taskId}`);
   return db.runTransaction(async (tx): Promise<SubmitTaskResult> => {
+    const [joined, existing, tries] = await Promise.all([
+      tx.get(db.doc(`joinAttempts/${uid}`)),
+      tx.get(submissionRef),
+      task.type === 'QUIZ' ? tx.get(triesRef) : undefined,
+    ]);
     // The teamId claim lives until the token refreshes (up to an hour). After
     // moveMember the one-team record points elsewhere, so a token from before
     // the move can't score for the old team. No record means an account
     // made outside joinTeam (seed data), which keeps its claim.
-    const joinedTeamId = (await tx.get(db.doc(`joinAttempts/${uid}`))).get('teamId') as string | undefined;
+    const joinedTeamId = joined.get('teamId') as string | undefined;
     if (joinedTeamId && joinedTeamId !== teamId) {
       throw new HttpsError('permission-denied', 'You were moved to another team. Reopen the app to continue.');
     }
-    const existing = await tx.get(submissionRef);
     // A rejected submission (F5) reopens the task, so it can be done again
     if (existing.exists && existing.get('status') !== 'rejected') {
       return { outcome: 'already-done', pointsAwarded: existing.get('pointsAwarded') ?? 0, isFuzzyMatch: false };
     }
-    if (!check.isCorrect) return { outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false };
+    const wrongSoFar = (tries?.get('wrong') as number | undefined) ?? 0;
+    if (wrongSoFar >= MAX_QUIZ_TRIES) {
+      throw new HttpsError('resource-exhausted', 'No tries left for this quiz.');
+    }
+    if (!check.isCorrect) {
+      tx.set(triesRef, { tenantId, eventId, teamId, taskId, wrong: wrongSoFar + 1, updatedAt: now });
+      return { outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false, attemptsLeft: MAX_QUIZ_TRIES - wrongSoFar - 1 };
+    }
     // Read in the transaction, so a freeze (F6) can't land between check and write
     const frozen = (await tx.get(db.doc(`events/${eventId}`))).get('leaderboardFrozen') === true;
     const current = (await tx.get(teamSnap.ref)).data() ?? {};

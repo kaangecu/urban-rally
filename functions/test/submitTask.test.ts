@@ -9,6 +9,7 @@ interface SubmitResult {
   outcome: 'completed' | 'already-done' | 'wrong';
   pointsAwarded: number;
   isFuzzyMatch: boolean;
+  attemptsLeft?: number;
 }
 
 const TENANT = 'submit-org';
@@ -109,15 +110,39 @@ describe('submitTask', () => {
     expect(response.body.result).toEqual({ outcome: 'completed', pointsAwarded: 14, isFuzzyMatch: true });
   });
 
-  it('returns "wrong" for a wrong answer and writes nothing', async () => {
+  it('returns "wrong" with the tries left for a wrong answer and scores nothing', async () => {
     const { teamId, idToken } = await member();
 
     const response = await submit({ taskId: 'submit-quiz', answer: 'Rhine' }, idToken);
 
-    expect(response.body.result).toEqual({ outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false });
+    expect(response.body.result).toEqual({ outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false, attemptsLeft: 2 });
     expect((await db.doc(`submissions/${teamId}_submit-quiz`).get()).exists).toBe(false);
     expect((await team(teamId)).score).toBe(0);
     expect((await db.doc(`leaderboard/submit-event/entries/${teamId}`).get()).exists).toBe(false);
+  });
+
+  it('allows 3 wrong answers per team and task, then refuses even the right one', async () => {
+    const { teamId, idToken } = await member();
+    for (const attemptsLeft of [2, 1, 0]) {
+      const response = await submit({ taskId: 'submit-quiz', answer: 'Rhine' }, idToken);
+      expect(response.body.result).toMatchObject({ outcome: 'wrong', attemptsLeft });
+    }
+
+    const right = await submit({ taskId: 'submit-quiz', answer: 'Spree' }, idToken);
+
+    expect(right.body.error?.status).toBe('RESOURCE_EXHAUSTED');
+    expect((await team(teamId)).score).toBe(0);
+  });
+
+  it('counts parallel wrong answers one by one', async () => {
+    const { idToken } = await member();
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => submit({ taskId: 'submit-quiz', answer: 'Rhine' }, idToken)),
+    );
+
+    expect(responses.filter((response) => response.body.result?.outcome === 'wrong')).toHaveLength(3);
+    expect(responses.filter((response) => response.body.error?.status === 'RESOURCE_EXHAUSTED')).toHaveLength(2);
   });
 
   it('treats a second submit as already done and awards nothing more', async () => {

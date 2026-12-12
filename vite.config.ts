@@ -20,12 +20,9 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // Firebase Auth's own pages (email link, popups) must reach the network
         navigateFallbackDenylist: [/^\/__\//],
+        // Firestore, Storage, Auth and Functions match no route, so their
+        // requests skip the service worker and are never cached
         runtimeCaching: [
-          {
-            // Firestore, Storage, Auth and Functions are never cached
-            urlPattern: ({ url }) => /(googleapis\.com|firebasestorage\.app|cloudfunctions\.net|run\.app)$/.test(url.hostname),
-            handler: 'NetworkOnly',
-          },
           {
             // Map tiles ({z}/{x}/{y}.png from any provider), capped in number and age
             urlPattern: ({ url }) => /\/\d+\/\d+\/\d+(@2x)?\.(png|jpg|jpeg|webp)$/.test(url.pathname),

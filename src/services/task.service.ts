@@ -4,7 +4,9 @@ import {
   where, 
   getDocs,
   doc,
-  getDoc
+  getDoc,
+  Timestamp,
+  type FirestoreError
 } from 'firebase/firestore';
 import { getFirebaseFirestore } from './firebase.service';
 import type { Task } from '../../shared/schema';
@@ -22,16 +24,21 @@ export async function getTasksByEvent(
     const db = getFirebaseFirestore();
     const tasksRef = collection(db, 'tasks');
     
-    // Query with multi-tenant filter (required by security rules)
-    // Removed orderBy to avoid needing a composite index
-    const q = query(
+    // The rules only allow tasks of the player's event that have unlocked,
+    // so the query has to say so. The margin covers a phone clock that runs a
+    // little fast; a much faster clock gets one retry with a wider margin.
+    const unlockedBy = (marginMs: number) => query(
       tasksRef,
       where('tenantId', '==', tenantId),
       where('eventId', '==', eventId),
-      where('isActive', '==', true)
+      where('isActive', '==', true),
+      where('unlockAt', '<=', Timestamp.fromMillis(Date.now() - marginMs))
     );
-    
-    const snapshot = await getDocs(q);
+
+    const snapshot = await getDocs(unlockedBy(60_000)).catch((error: FirestoreError) => {
+      if (error.code !== 'permission-denied') throw error;
+      return getDocs(unlockedBy(15 * 60_000));
+    });
     
     const tasks: Task[] = snapshot.docs.map((doc) => taskConverter.fromFirestore(doc.id, doc.data()));
     

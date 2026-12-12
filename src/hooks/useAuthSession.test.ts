@@ -9,6 +9,8 @@ const auth = vi.hoisted(() => ({
   signOut: vi.fn(),
   claims: {} as Record<string, unknown>,
   loadTeam: vi.fn(),
+  leaveTeam: vi.fn(),
+  currentUser: null as { isAnonymous: boolean } | null,
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -22,10 +24,10 @@ vi.mock('firebase/auth', () => ({
   getIdTokenResult: async () => ({ claims: auth.claims }),
 }));
 
-vi.mock('../services/team.service', () => ({ loadTeam: auth.loadTeam }));
+vi.mock('../services/team.service', () => ({ loadTeam: auth.loadTeam, leaveTeam: auth.leaveTeam }));
 
 vi.mock('../services/firebase.service', () => ({
-  getFirebaseAuth: () => ({}),
+  getFirebaseAuth: () => ({ currentUser: auth.currentUser }),
 }));
 
 const { useAuthSession } = await import('./useAuthSession');
@@ -44,6 +46,39 @@ describe('useAuthSession', () => {
     auth.signOut.mockReset().mockResolvedValue(undefined);
     auth.claims = {};
     auth.loadTeam.mockReset();
+    auth.leaveTeam.mockReset().mockResolvedValue(undefined);
+    auth.currentUser = null;
+  });
+
+  it('gives the seat back before an anonymous player logs out', async () => {
+    auth.currentUser = { isAnonymous: true };
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(auth.leaveTeam).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the seat when a player with an email logs out', async () => {
+    auth.currentUser = { isAnonymous: false };
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(auth.leaveTeam).not.toHaveBeenCalled();
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('still logs out when leaveTeam fails', async () => {
+    auth.currentUser = { isAnonymous: true };
+    auth.leaveTeam.mockRejectedValue(new Error('offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(auth.signOut).toHaveBeenCalledOnce();
   });
 
   it('is loading until Firebase reports the auth state', () => {

@@ -1,11 +1,18 @@
-import { isSignInWithEmailLink, sendSignInLinkToEmail, signInWithEmailLink } from 'firebase/auth';
+import {
+  EmailAuthProvider,
+  getIdToken,
+  isSignInWithEmailLink,
+  linkWithCredential,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
+} from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseAuth, getFirebaseFunctions } from './firebase.service';
 
 /** Where the email waits for the link, so the same browser need not ask again. */
 export const EMAIL_FOR_LINK_KEY = 'urban-rally-email-for-link';
 
-export type EmailLinkResult = 'none' | 'signed-in' | 'cancelled' | 'expired' | 'wrong-email';
+export type EmailLinkResult = 'none' | 'saved' | 'signed-in' | 'cancelled' | 'expired' | 'wrong-email' | 'email-in-use';
 
 function remember(email: string | null) {
   try {
@@ -17,12 +24,12 @@ function remember(email: string | null) {
 }
 
 /**
- * Puts the email on the player's account (addEmail function), then mails a
- * sign-in link that brings them back to this account on any device.
+ * Mails a sign-in link. Nothing goes on the account yet: opening the link on
+ * this phone proves the address and links it (completeEmailLink), so nobody
+ * can claim someone else's email first (B4, blocking question 2).
  */
 export async function sendEmailLink(email: string, appUrl = window.location.origin): Promise<void> {
   const trimmed = email.trim();
-  await httpsCallable(getFirebaseFunctions(), 'addEmail')({ email: trimmed });
   await sendSignInLinkToEmail(getFirebaseAuth(), trimmed, {
     url: new URL('/', appUrl).href,
     handleCodeInApp: true,
@@ -30,9 +37,20 @@ export async function sendEmailLink(email: string, appUrl = window.location.orig
   remember(trimmed);
 }
 
+function linkError(error: unknown): EmailLinkResult {
+  const code = (error as { code?: string }).code;
+  if (code === 'auth/invalid-email') return 'wrong-email';
+  if (code === 'auth/invalid-action-code' || code === 'auth/expired-action-code') return 'expired';
+  if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') return 'email-in-use';
+  throw error;
+}
+
 /**
- * Signs in when the page was opened from an email link. In another browser
- * the email isn't stored, so `askEmail` asks the player for it again.
+ * Handles a page opened from an email link. On the phone that asked for it
+ * (the email is remembered there), the link is added to the anonymous
+ * account, so the same uid keeps its team and now has a verified email.
+ * Anywhere else it signs in to the account that owns the email; in another
+ * browser `askEmail` asks for the address again.
  */
 export async function completeEmailLink(
   href: string,
@@ -41,13 +59,27 @@ export async function completeEmailLink(
   const auth = getFirebaseAuth();
   if (!isSignInWithEmailLink(auth, href)) return 'none';
 
-  let email: string | null = null;
+  let stored: string | null = null;
   try {
-    email = localStorage.getItem(EMAIL_FOR_LINK_KEY);
+    stored = localStorage.getItem(EMAIL_FOR_LINK_KEY);
   } catch {
     // Private mode
   }
-  email ??= await askEmail();
+
+  const user = auth.currentUser;
+  if (stored && user?.isAnonymous) {
+    try {
+      await linkWithCredential(user, EmailAuthProvider.credentialWithLink(stored, href));
+      await getIdToken(user, true);
+      await httpsCallable(getFirebaseFunctions(), 'addEmail')({});
+      remember(null);
+      return 'saved';
+    } catch (error) {
+      return linkError(error);
+    }
+  }
+
+  const email = stored ?? (await askEmail());
   if (!email?.trim()) return 'cancelled';
 
   try {
@@ -55,9 +87,6 @@ export async function completeEmailLink(
     remember(null);
     return 'signed-in';
   } catch (error) {
-    const code = (error as { code?: string }).code;
-    if (code === 'auth/invalid-email') return 'wrong-email';
-    if (code === 'auth/invalid-action-code' || code === 'auth/expired-action-code') return 'expired';
-    throw error;
+    return linkError(error);
   }
 }

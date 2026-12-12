@@ -39,7 +39,12 @@ service cloud.firestore {
     match /tasks/{taskId} {
       // TODO: quiz answers are still stored on the task document; they move
       // to tasks/{id}/private/answer in C1.
-      allow read: if inTenant(resource.data.tenantId);
+      // Only tasks of the player's own event (eventId claim from joinTeam)
+      // that have unlocked. A list query has to filter on unlockAt too, so
+      // every task needs unlockAt (the event start when it has no own time).
+      allow read: if inTenant(resource.data.tenantId)
+        && resource.data.eventId == request.auth.token.eventId
+        && resource.data.unlockAt <= request.time;
       allow write: if false;
     }
 

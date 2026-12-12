@@ -39,7 +39,12 @@ service cloud.firestore {
     match /tasks/{taskId} {
       // Quiz answers live in tasks/{id}/private/answer. No rule matches that
       // path, so clients can never read or write it; only functions can.
-      allow read: if inTenant(resource.data.tenantId);
+      // Players read only tasks of their own event (eventId claim from
+      // joinTeam) that have unlocked. A list query has to filter on unlockAt
+      // too, so every task needs unlockAt (the event start when it has no own time).
+      allow read: if inTenant(resource.data.tenantId)
+        && resource.data.eventId == request.auth.token.eventId
+        && resource.data.unlockAt <= request.time;
       allow write: if false;
     }
 

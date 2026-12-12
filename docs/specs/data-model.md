@@ -20,7 +20,7 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 | --- | --- | --- | --- |
 | `tenants/{tenantId}` | `name`, `slug`, `logoUrl?`, `primaryColor`, `secondaryColor?`, `accentColor?`, `contactEmail?`, `website?`, `isActive` | staff (rules) | anyone |
 | `events/{eventId}` | `name`, `description?`, `startDate`, `endDate`, `isActive`, `maxTeams?`, `maxTeamSize?` (default 6), `mapCenter`, `mapZoom`, `mapBounds?`, `leaderboardFrozen?` | staff (rules) | anyone |
-| `tasks/{taskId}` | `eventId`, `title`, `description`, `type`, `imageUrl?`, `difficulty?`, `points`, `coordinates?`, `radius?`, `requiresPhoto`, `requiresVideo`, `requiresText`, `quizType?`, `quizOptions?`, `quizHint?`, `unlockAt?`, `expiresAt?`, `order?`, `isActive` | staff (rules) | signed-in players of the tenant |
+| `tasks/{taskId}` | `eventId`, `title`, `description`, `type`, `imageUrl?`, `difficulty?`, `points`, `coordinates?`, `radius?`, `requiresPhoto`, `requiresVideo`, `requiresText`, `quizType?`, `quizOptions?`, `quizHint?`, `unlockAt` (event start if the task has no own time; players only see unlocked tasks), `expiresAt?`, `order?`, `isActive` | staff (rules) | players of that event (`eventId` claim), once `unlockAt` has passed |
 | `tasks/{taskId}/private/answer` | `quizCorrectAnswer: string \| number`, `acceptedAnswers?: string[]` | staff | no client (C1) |
 | `teams/{teamId}` | `eventId`, `accessCode`, `teamName?`, `memberCount`, `score`, `completedTaskIds`, `isActive` | server (codes, score); staff (name, rules) | members, staff |
 | `teams/{teamId}/members/{uid}` | `teamId`, `displayName`, `email?`, `consentVersion`, `consentAt`, `joinedAt` | server on join; the member edits `displayName` and `email` | members of that team, staff |
@@ -38,7 +38,7 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 
 | Claim | Set by | Meaning |
 | --- | --- | --- |
-| `teamId`, `tenantId` | `joinTeam` (B1) | player is a member of this team; never taken from the caller |
+| `teamId`, `tenantId`, `eventId` | `joinTeam` (B1) | player is a member of this team at this event; never taken from the caller. `joinTeam` keeps any other claims (staff roles) |
 | `staffTenantId`, `staffRole: 'owner' \| 'organiser'` | grant script (E1) | staff of one tenant; a player token never carries these |
 
 A player belongs to one team. A second `joinTeam` for another team is refused; only an organiser moves a player (decision 6).

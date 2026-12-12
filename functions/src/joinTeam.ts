@@ -129,7 +129,8 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>(async (request)
   });
 
   // Set every time, so a retry repairs a join whose claims write failed.
-  // Only these two keys are written: a player token never carries staff claims.
-  await auth.setCustomUserClaims(uid, { teamId: result.teamId, tenantId: result.tenantId });
+  // Other claims (staff roles) are kept, so an organiser who joins a team to
+  // test doesn't lose staff access. eventId lets the rules hide other events.
+  await auth.setCustomUserClaims(uid, { ...claims, teamId: result.teamId, tenantId: result.tenantId, eventId: result.eventId });
   return result;
 });

@@ -15,14 +15,17 @@ import {
   increment,
   query,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
 } from 'firebase/firestore';
 
 const PLAYER = 'player-uid';
+const HOUR = 60 * 60 * 1000;
+const unlocked = () => Timestamp.fromMillis(Date.now() - HOUR);
 const STRANGER = 'stranger-uid';
 // The claims joinTeam (B1) sets on a member's token
-const TEAM_A = { teamId: 'team-a', tenantId: 'esn-berlin' };
+const TEAM_A = { teamId: 'team-a', tenantId: 'esn-berlin', eventId: 'welcome-week' };
 
 let env: RulesTestEnvironment;
 
@@ -46,10 +49,15 @@ beforeEach(async () => {
     await setDoc(doc(db, 'tasks/task-1'), {
       tenantId: 'esn-berlin',
       eventId: 'welcome-week',
+      unlockAt: unlocked(),
       quizCorrectAnswer: 'Berlin',
     });
+    await setDoc(doc(db, 'tasks/locked-task'), {
+      tenantId: 'esn-berlin', eventId: 'welcome-week', unlockAt: Timestamp.fromMillis(Date.now() + HOUR),
+    });
+    await setDoc(doc(db, 'tasks/next-event-task'), { tenantId: 'esn-berlin', eventId: 'next-month', unlockAt: unlocked() });
     await setDoc(doc(db, 'tenants/other-org'), { name: 'Other Org' });
-    await setDoc(doc(db, 'tasks/other-task'), { tenantId: 'other-org', eventId: 'other-event' });
+    await setDoc(doc(db, 'tasks/other-task'), { tenantId: 'other-org', eventId: 'other-event', unlockAt: unlocked() });
     await setDoc(doc(db, 'teams/team-a'), {
       tenantId: 'esn-berlin',
       eventId: 'welcome-week',
@@ -82,7 +90,7 @@ const asPlayer = () => env.authenticatedContext(PLAYER, TEAM_A).firestore();
 const asStranger = () => env.authenticatedContext(STRANGER).firestore();
 // A signed-in user who wrote claims into their own profile can't fake a token,
 // but a member of team B is a real token with another team in it
-const asTeamB = () => env.authenticatedContext('team-b-uid', { teamId: 'team-b', tenantId: 'esn-berlin' }).firestore();
+const asTeamB = () => env.authenticatedContext('team-b-uid', { teamId: 'team-b', tenantId: 'esn-berlin', eventId: 'welcome-week' }).firestore();
 const asGuest = () => env.unauthenticatedContext().firestore();
 
 describe('content collections', () => {
@@ -98,11 +106,39 @@ describe('content collections', () => {
     await assertFails(getDoc(doc(asPlayer(), 'tasks/other-task')));
   });
 
-  test('a member can list the tasks of their tenant', async () => {
+  test('a member cannot read a task before it unlocks', async () => {
+    await assertFails(getDoc(doc(asPlayer(), 'tasks/locked-task')));
+    await assertFails(
+      getDocs(query(
+        collection(asPlayer(), 'tasks'),
+        where('tenantId', '==', 'esn-berlin'),
+        where('eventId', '==', 'welcome-week'),
+        where('unlockAt', '<=', Timestamp.fromMillis(Date.now() + 2 * HOUR)),
+      ))
+    );
+  });
+
+  test('a member cannot read tasks of another event in the same tenant', async () => {
+    await assertFails(getDoc(doc(asPlayer(), 'tasks/next-event-task')));
+    await assertFails(
+      getDocs(query(collection(asPlayer(), 'tasks'), where('tenantId', '==', 'esn-berlin'), where('eventId', '==', 'next-month')))
+    );
+  });
+
+  test('a member can list the tasks of their event', async () => {
     await assertSucceeds(
-      getDocs(query(collection(asPlayer(), 'tasks'), where('tenantId', '==', 'esn-berlin')))
+      getDocs(query(
+        collection(asPlayer(), 'tasks'),
+        where('tenantId', '==', 'esn-berlin'),
+        where('eventId', '==', 'welcome-week'),
+        where('unlockAt', '<=', Timestamp.fromMillis(Date.now() - 60_000)),
+      ))
     );
     await assertFails(getDocs(collection(asPlayer(), 'tasks')));
+    await assertFails(getDocs(query(collection(asPlayer(), 'tasks'), where('tenantId', '==', 'esn-berlin'))));
+    await assertFails(
+      getDocs(query(collection(asPlayer(), 'tasks'), where('tenantId', '==', 'esn-berlin'), where('eventId', '==', 'welcome-week')))
+    );
   });
 
   test('nobody can write tenants, events or tasks from a client', async () => {

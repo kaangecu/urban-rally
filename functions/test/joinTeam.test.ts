@@ -213,4 +213,21 @@ describe('joinTeam', () => {
     await join('WRONGKKK', idToken);
     expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-typo');
   });
+
+  it('keeps the joined team on the attempts record after a wrong code', async () => {
+    const { idToken, uid } = await signInAnonymously();
+    await seedTeam('team-keep', 'KEEPHHHH');
+    await join('KEEPHHHH', idToken);
+
+    await join('NOPENOPE', idToken);
+
+    expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-keep');
+  });
+
+  it('refuses consent to an outdated version of the terms', async () => {
+    const { idToken } = await signInAnonymously();
+    await seedTeam('team-consent', 'CONSENTJ');
+    const response = await join('CONSENTJ', idToken, { consentVersion: '2025-01' });
+    expect(response.body.error?.status).toBe('INVALID_ARGUMENT');
+  });
 });

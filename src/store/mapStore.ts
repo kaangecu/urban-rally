@@ -1,9 +1,20 @@
 import { create } from 'zustand';
 import type { Task } from '../../shared/schema';
 
+/** What the map centre came from: the fallback (tasks or app default), the event area, or the player */
+export type CentreSource = 'fallback' | 'event' | 'player';
+
+export interface StartView {
+  center: [number, number];
+  zoom?: number;
+  source: CentreSource;
+}
+
 interface MapState {
   // Map state
   center: [number, number] | null;
+  /** Lets the map move once from the fallback to the event area, never after the player took over */
+  centreSource: CentreSource | null;
   zoom: number;
   userLocation: { lat: number; lng: number } | null;
   isTrackingLocation: boolean;
@@ -27,11 +38,15 @@ interface MapState {
   setMapError: (error: string | null) => void;
   focusOnTask: (task: Task) => void;
   focusOnUser: () => void;
+  setStartView: (view: StartView) => void;
+  /** Back to the initial state, for the next team on this phone */
+  reset: () => void;
 }
 
-export const useMapStore = create<MapState>((set, get) => ({
+export const useMapStore = create<MapState>((set, get, store) => ({
   // Initial state
   center: null,
+  centreSource: null,
   zoom: 13,
   userLocation: null,
   isTrackingLocation: false,
@@ -85,6 +100,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     if (task.coordinates) {
       set({
         center: [task.coordinates.lat, task.coordinates.lng],
+        centreSource: 'player',
         zoom: 16,
         selectedMarkerId: task.id,
       });
@@ -96,8 +112,14 @@ export const useMapStore = create<MapState>((set, get) => ({
     if (userLocation) {
       set({
         center: [userLocation.lat, userLocation.lng],
+        centreSource: 'player',
         zoom: 16,
       });
     }
   },
+
+  setStartView: ({ center, zoom, source }) =>
+    set(zoom === undefined ? { center, centreSource: source } : { center, zoom, centreSource: source }),
+
+  reset: () => set(store.getInitialState()),
 }));

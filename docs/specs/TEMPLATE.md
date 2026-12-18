@@ -15,6 +15,18 @@ What the player or organiser can do when this ships, in one or two sentences.
 
 Types, function signatures, Firestore paths and fields that are added or changed.
 
+## Acceptance criteria → tests
+
+| Criterion | Test |
+|---|---|
+|  |  |
+
+One row per criterion. Each test is written first and fails without the change.
+
+## Entry points and lifecycle
+
+For each case that applies, add a criterion above: cold load and reload on each URL this touches; a slow or failed read; logout, then a second team on the same phone; data changing during the event; missing or bad fields. Name who loads each piece of shared state.
+
 ## Out of scope
 
 What this change deliberately doesn't do.

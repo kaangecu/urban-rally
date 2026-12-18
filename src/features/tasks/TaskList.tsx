@@ -1,70 +1,63 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useAuthStore } from '../../store/authStore';
+import { useEventStore } from '../../store/eventStore';
 import { useTaskStore } from '../../store/taskStore';
-import { getTasksByEvent, getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
+import { getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
+import { useMapStore } from '../../store/mapStore';
+import { useTrackUserLocation } from '../../hooks/useTrackUserLocation';
+import { useEventTasks } from '../../hooks/useEventTasks';
+import { calculateDistance } from '../../utils/geo.utils';
+import { formatPoints } from '../../utils/format';
+import { Alert } from '../../components/ui/Alert';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ProgressBar } from '../../components/ui/ProgressBar';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { TaskCard } from './TaskCard';
+import { ClipboardList } from 'lucide-react';
+import type { Event } from '../../types/schema';
+
+/** Empty-list text: the start time while the event hasn't started, else a general hint */
+function emptyListText(event: Event | null): string {
+  // startDate can be missing on a badly made event (event.service leaves it out)
+  if (!event || !(event.startDate instanceof Date) || event.startDate.getTime() <= Date.now()) {
+    return 'Your organisers open tasks when the event starts. Check back then.';
+  }
+  const day = event.startDate.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const time = event.startDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `${event.name} starts ${day} at ${time}. Tasks open then.`;
+}
 
 export function TaskList() {
   const { team, tenant } = useAuthStore();
+  const event = useEventStore((state) => state.event);
   const { 
     tasks, 
     isLoading, 
     error, 
     filter, 
     sortBy,
-    setTasks, 
-    setLoading, 
-    setError,
     setFilter,
-    setSortBy 
   } = useTaskStore();
+  const userLocation = useMapStore((state) => state.userLocation);
+  useTrackUserLocation();
 
-  // Load tasks on mount
-  useEffect(() => {
-    if (!team || !tenant) return;
+  // Read once per event; App reads them too, for the map
+  useEventTasks();
 
-    const loadTasks = async () => {
-      setLoading(true);
-      try {
-        const fetchedTasks = await getTasksByEvent(team.eventId, team.tenantId);
-        setTasks(fetchedTasks);
-      } catch (err) {
-        console.error('Failed to load tasks:', err);
-        setError('Failed to load tasks. Please try again.');
-      } finally {
-        setLoading(false);
-      }
-    };
+  // Nearest first once the player's location is known
+  const effectiveSort = userLocation ? 'distance' : sortBy;
 
-    loadTasks();
-  }, [team, tenant]);
-
-  // Filter and sort tasks
   const filteredAndSortedTasks = useMemo(() => {
     if (!team) return [];
+    const filtered =
+      filter === 'completed'
+        ? getCompletedTasks(tasks, team.completedTaskIds)
+        : filter === 'available'
+          ? getIncompleteTasks(getAvailableTasks(tasks), team.completedTaskIds)
+          : tasks;
+    return sortTasks(filtered, effectiveSort, userLocation);
+  }, [tasks, filter, effectiveSort, userLocation, team]);
 
-    let filtered = tasks;
-
-    // Apply filter
-    switch (filter) {
-      case 'available': {
-        const available = getAvailableTasks(tasks);
-        filtered = getIncompleteTasks(available, team.completedTaskIds);
-        break;
-      }
-      case 'completed':
-        filtered = getCompletedTasks(tasks, team.completedTaskIds);
-        break;
-      case 'all':
-      default:
-        filtered = tasks;
-    }
-
-    // Apply sort
-    return sortTasks(filtered, sortBy);
-  }, [tasks, filter, sortBy, team]);
-
-  // Calculate stats
   const stats = useMemo(() => {
     if (!team) return null;
     return getTaskStats(tasks, team.completedTaskIds);
@@ -74,124 +67,87 @@ export function TaskList() {
     return null;
   }
 
+  const chips = [
+    { value: 'available', label: 'To do', count: stats?.incomplete ?? 0 },
+    { value: 'completed', label: 'Done', count: stats?.completed ?? 0 },
+  ] as const;
+
+  const showSkeleton = isLoading && tasks.length === 0;
+  const ready = !showSkeleton && !error;
+
   return (
-    <div className="space-y-6">
-      {/* Header with Stats */}
-      <div className="bg-white rounded-lg shadow-md p-6">
-        <h2 className="text-2xl font-bold text-gray-900 mb-4">Tasks</h2>
-        
-        {stats && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <div className="text-center">
-              <p className="text-3xl font-bold text-blue-600">{stats.completed}</p>
-              <p className="text-sm text-gray-600">Completed</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl font-bold text-green-600">{stats.incomplete}</p>
-              <p className="text-sm text-gray-600">Available</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl font-bold text-purple-600">{stats.completionRate}%</p>
-              <p className="text-sm text-gray-600">Progress</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl font-bold text-orange-600">{stats.earnedPoints}/{stats.totalPoints}</p>
-              <p className="text-sm text-gray-600">Points</p>
-            </div>
-          </div>
-        )}
+    <div className="flex flex-col gap-4">
+      {ready && stats && stats.total > 0 && (
+        <ProgressBar
+          label="Progress"
+          value={stats.completed}
+          max={stats.total}
+          valueText={`${stats.completed} / ${stats.total} tasks · ${stats.earnedPoints.toLocaleString('en-US')} / ${formatPoints(stats.totalPoints)}`}
+        />
+      )}
 
-        {/* Filters */}
-        <div className="flex flex-wrap gap-4">
-          {/* Filter Tabs */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => setFilter('available')}
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                filter === 'available'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              Available
-            </button>
-            <button
-              onClick={() => setFilter('completed')}
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                filter === 'completed'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              Completed
-            </button>
-            <button
-              onClick={() => setFilter('all')}
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                filter === 'all'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              All
-            </button>
-          </div>
-
-          {/* Sort Dropdown */}
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="px-4 py-2 border border-gray-300 rounded-lg bg-white font-medium text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          >
-            <option value="points">Sort by Points</option>
-            <option value="difficulty">Sort by Difficulty</option>
-            <option value="distance">Sort by Distance</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Loading State */}
-      {isLoading && (
-        <div className="text-center py-12">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent"></div>
-          <p className="mt-4 text-gray-600">Loading tasks...</p>
+      {ready && tasks.length > 0 && (
+        <div className="flex gap-2">
+          {chips.map(({ value, label, count }) => {
+            const active = filter === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(value)}
+                className={`inline-flex items-center gap-2 min-h-touch px-4 rounded-pill border font-display text-label font-semibold uppercase focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2 ${
+                  active ? 'bg-accent-soft border-accent text-accent-text' : 'bg-surface border-line-strong text-text'
+                }`}
+              >
+                {label}{' '}
+                <span className="font-mono tracking-normal">{count}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Error State */}
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-6 py-4 rounded-lg">
-          <p className="font-semibold">Error</p>
-          <p>{error}</p>
+      {showSkeleton && (
+        <div role="status" aria-label="Loading tasks" className="flex flex-col gap-3">
+          <Skeleton shape="card" />
+          <Skeleton shape="card" />
+          <Skeleton shape="card" />
         </div>
       )}
 
-      {/* Empty State */}
-      {!isLoading && !error && filteredAndSortedTasks.length === 0 && (
-        <div className="text-center py-12 bg-white rounded-lg shadow-md">
-          <p className="text-6xl mb-4">📝</p>
-          <h3 className="text-xl font-semibold text-gray-900 mb-2">
-            {filter === 'completed' ? 'No completed tasks yet' : 'No tasks available'}
-          </h3>
-          <p className="text-gray-600">
-            {filter === 'completed' 
-              ? 'Start completing tasks to see them here!'
-              : 'Check back later for new challenges.'}
-          </p>
-        </div>
+      {error && <Alert variant="danger" title="Tasks didn't load" text={error} />}
+
+      {ready && tasks.length === 0 && (
+        <EmptyState Icon={ClipboardList} title="No tasks yet" text={emptyListText(event)} />
       )}
 
-      {/* Task Cards */}
-      {!isLoading && !error && filteredAndSortedTasks.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      {ready && tasks.length > 0 && filteredAndSortedTasks.length === 0 && (
+        filter === 'completed' ? (
+          <EmptyState
+            Icon={ClipboardList}
+            title="Nothing done yet"
+            text="Tasks you finish show up here."
+            actionLabel="Show tasks to do"
+            onAction={() => setFilter('available')}
+          />
+        ) : (
+          <EmptyState Icon={ClipboardList} title="No tasks to do" text="You've done every open task. New ones may still unlock." />
+        )
+      )}
+
+      {ready && filteredAndSortedTasks.length > 0 && (
+        <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {filteredAndSortedTasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              isCompleted={team.completedTaskIds.includes(task.id)}
-            />
+            <li key={task.id}>
+              <TaskCard
+                task={task}
+                isCompleted={team.completedTaskIds.includes(task.id)}
+                distance={userLocation && task.coordinates ? calculateDistance(userLocation, task.coordinates) : undefined}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

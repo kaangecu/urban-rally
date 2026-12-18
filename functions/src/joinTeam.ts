@@ -1,6 +1,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CONSENT_VERSION } from '../../shared/consent';
 import { memberConverter } from '../../shared/converters';
 import { rushMinInstances } from './options';
 import type { Event, Member, Team, Tenant } from '../../shared/schema';
@@ -38,6 +39,10 @@ function parseRequest(data: unknown): JoinTeamRequest {
   if (typeof consentVersion !== 'string' || !consentVersion.trim()) {
     throw new HttpsError('invalid-argument', 'Accept the terms and privacy policy first.');
   }
+  // Consent only counts for the current texts, so an old app can't record consent to outdated ones
+  if (consentVersion.trim() !== CONSENT_VERSION) {
+    throw new HttpsError('invalid-argument', 'The terms have changed. Reload the app and accept them again.');
+  }
   return { code: code.trim().toUpperCase(), displayName: displayName.trim(), consentVersion: consentVersion.trim() };
 }
 
@@ -68,7 +73,12 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances:
     const matches = await tx.get(db.collection('teams').where('accessCode', '==', code).limit(1));
     if (!matches.empty) return matches.docs[0].ref;
 
-    tx.set(attemptsRef, inWindow ? { failures: attempts.failures + 1, windowStart: attempts.windowStart } : { failures: 1, windowStart: Date.now() });
+    // merge: the record also holds the uid's team (set on join), which a wrong code must not wipe
+    tx.set(
+      attemptsRef,
+      inWindow ? { failures: attempts.failures + 1, windowStart: attempts.windowStart } : { failures: 1, windowStart: Date.now() },
+      { merge: true },
+    );
     return 'not-found';
   });
   if (lookup === 'blocked') {

@@ -23,7 +23,9 @@ export const FUZZY_POINTS_MULTIPLIER = 0.95;
 
 const CORRECT: QuizCheck = { isCorrect: true, isFuzzyMatch: false, pointsMultiplier: 1 };
 const WRONG: QuizCheck = { isCorrect: false, isFuzzyMatch: false, pointsMultiplier: 0 };
-const NUMBER = /-?\d+(?:[.,]\d+)?/;
+// A separator followed by exactly three digits groups thousands (1.000 and 1,000
+// are 1000); any other separator is the decimal point (3,5 and 1.50).
+const NUMBER = /-?\d{1,3}(?:([.,])\d{3}(?!\d))(?:\1\d{3}(?!\d))*|-?\d+(?:[.,]\d+)?/;
 
 export function normalizeAnswer(value: string): string {
   return value
@@ -37,11 +39,12 @@ export function normalizeAnswer(value: string): string {
 function parseNumber(value: string | number): number | undefined {
   if (typeof value === 'number') return value;
   const match = NUMBER.exec(value);
-  return match ? Number(match[0].replace(',', '.')) : undefined;
+  if (!match) return undefined;
+  return Number(match[1] ? match[0].replaceAll(match[1], '') : match[0].replace(',', '.'));
 }
 
 function isNumeric(value: string | number): boolean {
-  return typeof value === 'number' || new RegExp(`^\\s*${NUMBER.source}\\s*$`).test(value);
+  return typeof value === 'number' || new RegExp(`^\\s*(?:${NUMBER.source})\\s*$`).test(value);
 }
 
 /** Optimal string alignment distance: edits, where swapping two neighbours is one edit. */

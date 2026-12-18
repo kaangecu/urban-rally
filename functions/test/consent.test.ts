@@ -29,7 +29,8 @@ describe('consent version', () => {
   it('joinTeam refuses an outdated version, so a stale page re-asks', async () => {
     const { idToken } = await signInAnonymously();
     const { body } = await callFunction('joinTeam', { code: 'CNSNT234', displayName: 'Ada', consentVersion: '2020-01' }, idToken);
-    expect(body.error?.status).toBe('FAILED_PRECONDITION');
+    expect(body.error?.status).toBe('INVALID_ARGUMENT');
+    expect((body.error as { details?: { reason?: string } } | undefined)?.details?.reason).toBe('consent-outdated');
   });
 
   it('acceptConsent records the current version on the member', async () => {

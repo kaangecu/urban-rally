@@ -4,6 +4,7 @@
 
 import type { GeoLocation, Task } from '../../types/schema';
 import { appConfig } from '../../config/app.config';
+import type { CentreSource, StartView } from '../../store/mapStore';
 import { calculateDistance } from '../../utils/geo.utils';
 import { getTaskTypeInfo } from '../../utils/taskTypes';
 
@@ -36,4 +37,21 @@ export function getInitialCenter(tasks: Task[], eventCenter?: GeoLocation): [num
   if (points.length === 0) return [appConfig.defaultMapCenter.lat, appConfig.defaultMapCenter.lng];
   const sum = points.reduce((acc, p) => ({ lat: acc.lat + p.lat, lng: acc.lng + p.lng }), { lat: 0, lng: 0 });
   return [sum.lat / points.length, sum.lng / points.length];
+}
+
+/**
+ * Where the map should (re)start, or null to leave it. It starts on the event
+ * area, or on the fallback until the event has loaded, and moves from the
+ * fallback to the event area once. After that, or once the map follows the
+ * player, it stays put.
+ */
+export function getStartView(
+  source: CentreSource | null,
+  tasks: Task[],
+  event: { mapCenter?: GeoLocation; mapZoom?: number } | null | undefined,
+): StartView | null {
+  if (source === 'event' || source === 'player') return null;
+  const center = getInitialCenter(tasks, event?.mapCenter);
+  if (!event?.mapCenter) return { center, source: 'fallback' };
+  return event.mapZoom ? { center, zoom: event.mapZoom, source: 'event' } : { center, source: 'event' };
 }

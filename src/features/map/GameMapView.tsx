@@ -173,7 +173,8 @@ export function GameMapView() {
     <div className="h-full relative">
       <MapContainer center={center as LatLngExpression} zoom={zoom} className="h-full w-full z-0" zoomControl={false}>
         {/* key remounts the layer when the theme changes */}
-        <TileLayer key={tiles.url} attribution={tiles.attribution} url={tiles.url} />
+        {/* CORS request, so the service worker caches a real response, not an opaque one (vite.config.ts) */}
+        <TileLayer key={tiles.url} crossOrigin="" attribution={tiles.attribution} url={tiles.url} />
 
         <MapController />
         <UserLocationMarker />

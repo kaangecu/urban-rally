@@ -59,8 +59,12 @@ export function ConsentUpdate({ acceptedVersion }: ConsentUpdateProps) {
           Accept and continue
         </button>
       </div>
-      <LegalModal isOpen={open === 'terms'} onClose={() => setOpen(null)} title="Terms of Service"><TermsOfService /></LegalModal>
-      <LegalModal isOpen={open === 'privacy'} onClose={() => setOpen(null)} title="Privacy Policy"><PrivacyPolicy /></LegalModal>
+      <LegalModal isOpen={open === 'terms'} onClose={() => setOpen(null)} title={{ en: 'Terms of Service', de: 'Nutzungsbedingungen' }}>
+        {(lang) => <TermsOfService lang={lang} />}
+      </LegalModal>
+      <LegalModal isOpen={open === 'privacy'} onClose={() => setOpen(null)} title={{ en: 'Privacy Policy', de: 'Datenschutzerklärung' }}>
+        {(lang) => <PrivacyPolicy lang={lang} />}
+      </LegalModal>
     </div>
   );
 }

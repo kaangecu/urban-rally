@@ -14,7 +14,8 @@ import {
   Shield, 
   FileText,
   Sparkles,
-  Trophy
+  Trophy,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { getTeamByAccessCode, linkTeamToUser, updateTeamProfile } from '../../services/team.service';
@@ -22,6 +23,7 @@ import { getTenantById, applyTenantTheme } from '../../services/tenant.service';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { TermsOfService } from '../../components/legal/TermsOfService';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';
+import { MESSAGES } from '../../utils/messages';
 
 // Form data interface
 interface LoginFormData {
@@ -137,7 +139,7 @@ export function TeamCodeLogin() {
       const team = await getTeamByAccessCode(formData.accessCode);
       
       if (!team) {
-        setError('Invalid team code. Please check and try again.');
+        setError(MESSAGES.codeNotFound);
         setCurrentStep(1); // Go back to team code step
         return;
       }
@@ -197,7 +199,7 @@ export function TeamCodeLogin() {
       
     } catch (err) {
       console.error('Login error:', err);
-      setError('Something went wrong. Please try again.');
+      setError(MESSAGES.joinFailed);
     } finally {
       setIsSubmitting(false);
       setLoading(false);
@@ -225,7 +227,7 @@ export function TeamCodeLogin() {
             UrbanRally
           </h1>
           <p className="text-gray-600 dark:text-gray-300 text-lg">
-            Join the adventure in {STEPS[currentStep - 1].title.toLowerCase()}
+            {MESSAGES.joinSubtitle}
           </p>
         </motion.div>
 
@@ -460,7 +462,7 @@ export function TeamCodeLogin() {
                           <Check className="w-4 h-4 mr-1" /> Valid email
                         </motion.p>
                       )}
-                      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                      <p className="mt-2 text-[13px] text-gray-500 dark:text-gray-400">
                         You can skip this step if you prefer
                       </p>
                     </div>
@@ -549,8 +551,9 @@ export function TeamCodeLogin() {
 
                       {/* GDPR Notice */}
                       <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
-                        <p className="text-xs text-green-800 dark:text-green-200">
-                          <strong>🇪🇺 GDPR Notice:</strong> Your data is processed in accordance with 
+                        <p className="text-[13px] text-green-800 dark:text-green-200">
+                          <ShieldCheck className="inline w-4 h-4 mr-1 -mt-0.5" aria-hidden="true" />
+                          <strong>GDPR Notice:</strong> Your data is processed in accordance with 
                           German and EU data protection laws. You can withdraw consent or request 
                           data deletion at any time by contacting privacy@urbanrally.app
                         </p>
@@ -616,7 +619,7 @@ export function TeamCodeLogin() {
                     </>
                   ) : (
                     <>
-                      Start Adventure
+                      Join
                       <Sparkles className="w-5 h-5 ml-2" />
                     </>
                   )}
@@ -641,17 +644,17 @@ export function TeamCodeLogin() {
       <LegalModal
         isOpen={showTerms}
         onClose={() => setShowTerms(false)}
-        title="Terms of Service"
+        title={{ en: 'Terms of Service', de: 'Nutzungsbedingungen' }}
       >
-        <TermsOfService />
+        {(lang) => <TermsOfService lang={lang} />}
       </LegalModal>
 
       <LegalModal
         isOpen={showPrivacy}
         onClose={() => setShowPrivacy(false)}
-        title="Privacy Policy"
+        title={{ en: 'Privacy Policy', de: 'Datenschutzerklärung' }}
       >
-        <PrivacyPolicy />
+        {(lang) => <PrivacyPolicy lang={lang} />}
       </LegalModal>
     </div>
   );

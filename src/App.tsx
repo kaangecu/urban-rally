@@ -1,22 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
-import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
-import { TaskList } from './features/tasks/TaskList';
+import { useEventTasks } from './hooks/useEventTasks';
+import { useEventStore } from './store/eventStore';
 import { TaskDetail } from './features/tasks/TaskDetail';
-import { GameMap } from './features/map/GameMap';
+import { TaskNotice } from './features/tasks/TaskNotice';
+import { AppHeader } from './components/navigation/AppHeader';
 import { BottomNav } from './components/navigation/BottomNav';
-import { applyTheme, isCyberpunkTheme } from './utils/theme';
+import { OfflineBanner } from './components/ui/OfflineBanner';
+import { applyTheme } from './utils/theme';
 
 function App() {
   const { isAuthenticated, team, tenant, logout } = useAuthStore();
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   
   // Real-time sync team data with Firestore
   useTeamSync();
-  
-  // Check if current tenant uses cyberpunk theme
-  const useCyberpunk = tenant ? isCyberpunkTheme(tenant) : false;
+
+  // The event's tasks, read once for every screen (a reload on /map needs them too)
+  useEventTasks();
+
+  // The team's event (map area, start time, name), read once
+  const event = useEventStore((state) => state.event);
+  const loadEvent = useEventStore((state) => state.loadEvent);
+  useEffect(() => {
+    if (team?.eventId) void loadEvent(team.eventId);
+  }, [team?.eventId, loadEvent]);
 
   useEffect(() => {
     // Apply tenant theme if already logged in
@@ -27,77 +39,36 @@ function App() {
     }
   }, [tenant]);
 
-  // Show login screen if not authenticated
+  // Login screen (including /join/:code) when signed out
   if (!isAuthenticated || !team) {
-    return <TeamCodeLogin />;
+    return <AppRoutes />;
   }
 
   // Authenticated - show main app
   return (
-    <div className={`min-h-screen relative ${
-      useCyberpunk 
-        ? 'bg-[#050505] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-gray-900 via-[#050505] to-[#000000]' 
-        : 'bg-gray-100'
-    }`}>
-      {/* Header */}
-      <header className={`${useCyberpunk ? 'glass-header' : 'bg-white'} shadow-sm sticky top-0 z-10`}>
-        <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h1 className={`text-xl font-bold ${useCyberpunk ? 'text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]' : 'text-gray-900'}`}>
-                {tenant?.name || 'UrbanRally'}
-              </h1>
-              <p className={`text-sm ${useCyberpunk ? 'text-gray-400' : 'text-gray-600'}`}>
-                Team: {team.teamName || team.accessCode}
-              </p>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="text-right">
-                <p className={`text-2xl font-bold ${useCyberpunk ? 'bg-gradient-to-r from-pink-500 to-cyan-500 bg-clip-text text-transparent' : ''}`} 
-                   style={!useCyberpunk ? { color: 'var(--color-primary, #1a56db)' } : undefined}>
-                  {team.score} pts
-                </p>
-                <p className={`text-xs ${useCyberpunk ? 'text-gray-500' : 'text-gray-500'}`}>
-                  {team.completedTaskIds.length} tasks completed
-                </p>
-              </div>
-              <button
-                onClick={logout}
-                className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                  useCyberpunk
-                    ? 'glass-card-subtle neon-border text-white'
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                }`}
-                title="Logout"
-              >
-                🚪 Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen relative bg-bg bg-glow-header text-text">
+      <AppHeader
+        teamName={team.teamName || team.accessCode}
+        eventName={event?.name || tenant?.name || 'UrbanRally'}
+        score={team.score}
+        onLogout={logout}
+      />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 py-6 pb-32">
-        {viewMode === 'list' ? (
-          <TaskList />
-        ) : (
-          <div className="h-[calc(100vh-200px)] -mx-4 -my-6">
-            <GameMap />
-          </div>
-        )}
+        <OfflineBanner />
+        <AppRoutes />
       </main>
 
       {/* Bottom Navigation */}
       <BottomNav
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        teamScore={team.score}
-        completedTasks={team.completedTaskIds.length}
+        viewMode={pathname.startsWith('/map') ? 'map' : 'list'}
+        onViewModeChange={(mode) => navigate(mode === 'map' ? '/map' : '/tasks')}
       />
 
       {/* Task Detail Modal - Renders at document level with high z-index */}
       <TaskDetail />
+      <TaskNotice />
     </div>
   );
 }

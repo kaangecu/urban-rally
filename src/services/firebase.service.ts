@@ -38,10 +38,11 @@ export const initializeFirebase = async (): Promise<void> => {
     const useEmulator = import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true';
 
     // The emulators run as a demo- project (npm run emulators), which can
-    // never reach a real Firebase service
+    // never reach a real Firebase service. Auth needs some API key, so a
+    // fresh clone without .env still starts
     app = initializeApp(
       useEmulator
-        ? { ...firebaseConfig, projectId: 'demo-urban-rally', storageBucket: 'demo-urban-rally.appspot.com' }
+        ? { ...firebaseConfig, apiKey: firebaseConfig.apiKey || 'demo-key', projectId: 'demo-urban-rally', storageBucket: 'demo-urban-rally.appspot.com' }
         : firebaseConfig
     );
     

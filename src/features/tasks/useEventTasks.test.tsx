@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Event, Task } from '../../types/schema';
+import type { Event, Task } from '../../../shared/schema';
 import { getTasksByEvent } from '../../services/task.service';
 import { useAuthStore } from '../../store/authStore';
 import { useEventStore } from '../../store/eventStore';

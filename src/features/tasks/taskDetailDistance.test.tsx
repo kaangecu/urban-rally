@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { useAuthStore } from '../../store/authStore';
 import { useMapStore } from '../../store/mapStore';
 import { useTaskStore } from '../../store/taskStore';

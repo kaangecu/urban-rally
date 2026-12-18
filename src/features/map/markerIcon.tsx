@@ -2,7 +2,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { LucideIcon } from 'lucide-react';
 import { DivIcon } from 'leaflet';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { getTaskTypeInfo, TASK_TYPE_ICONS } from '../../utils/taskTypes';
 import { getMarkerLabel, type MarkerState } from './markers';
 

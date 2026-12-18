@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Button } from '../../components/ui/Button';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { CameraCapture } from './CameraCapture';
 import { VideoCapture } from './VideoCapture';
 import { QuizInput } from './QuizInput';

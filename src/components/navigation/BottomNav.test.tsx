@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { TaskCard } from '../../features/tasks/TaskCard';
 import { AppHeader } from './AppHeader';
 

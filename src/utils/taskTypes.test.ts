@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Camera, CircleHelp, Flag, MapPin, QrCode, Sparkles, Star, Video } from 'lucide-react';
 import { getTaskTypeInfo } from './taskTypes';
-import type { TaskType } from '../types/schema';
+import type { TaskType } from '../../shared/schema';
 
 describe('getTaskTypeInfo', () => {
   it('calls GPS tasks "Check-in" with a pin icon', () => {

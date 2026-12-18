@@ -1,6 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { getFirebaseFirestore } from './firebase.service';
-import type { Event } from '../types/schema';
+import type { Event } from '../../shared/schema';
 
 /** A Firestore Timestamp, Date or date string as a Date; undefined when missing or unreadable */
 function toDate(value: unknown): Date | undefined {

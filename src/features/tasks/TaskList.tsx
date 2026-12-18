@@ -14,7 +14,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { TaskCard } from './TaskCard';
 import { ClipboardList } from 'lucide-react';
-import type { Event } from '../../types/schema';
+import type { Event } from '../../../shared/schema';
 
 /** Empty-list text: the start time while the event hasn't started, else a general hint */
 function emptyListText(event: Event | null): string {

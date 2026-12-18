@@ -2,7 +2,7 @@
  * What a task marker shows on the map: its state, its accessible name and where the map starts.
  */
 
-import type { GeoLocation, Task } from '../../types/schema';
+import type { GeoLocation, Task } from '../../../shared/schema';
 import { appConfig } from '../../config/app.config';
 import type { CentreSource, StartView } from '../../store/mapStore';
 import { calculateDistance } from '../../utils/geo.utils';

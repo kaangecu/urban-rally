@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { getEventById } from '../services/event.service';
-import type { Event } from '../types/schema';
+import type { Event } from '../../shared/schema';
 
 interface EventState {
   /** The team's event, read once per event id */

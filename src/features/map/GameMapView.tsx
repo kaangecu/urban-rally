@@ -8,7 +8,7 @@ import { useMapStore } from '../../store/mapStore';
 import { useTrackUserLocation } from '../../hooks/useTrackUserLocation';
 import { useTaskStore } from '../../store/taskStore';
 import { useAuthStore } from '../../store/authStore';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { formatPoints } from '../../utils/format';
 import { getTaskTypeInfo } from '../../utils/taskTypes';
 import { Badge } from '../../components/ui/Badge';

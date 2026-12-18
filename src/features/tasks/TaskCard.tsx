@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { useTaskStore } from '../../store/taskStore';
 import { Badge } from '../../components/ui/Badge';
 import { DifficultyMeter } from '../../components/ui/DifficultyMeter';

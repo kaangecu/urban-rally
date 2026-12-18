@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Task } from './types/schema';
+import type { Task } from '../shared/schema';
 import { useAuthStore } from './store/authStore';
 import { useTaskStore } from './store/taskStore';
 import { AppRoutes } from './AppRoutes';

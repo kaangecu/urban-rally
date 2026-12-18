@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { getInitialCenter, getMarkerLabel, getMarkerState } from './markers';
 
 const NOW = new Date('2026-10-23T12:00:00Z');

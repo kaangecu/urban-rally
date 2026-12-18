@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { GeoLocation } from '../types/schema';
+import type { GeoLocation } from '../../shared/schema';
 
 export interface WatchedPosition {
   position: GeoLocation | null;

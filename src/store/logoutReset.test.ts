@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Event } from '../types/schema';
+import type { Event } from '../../shared/schema';
 import { useAuthStore } from './authStore';
 import { useEventStore } from './eventStore';
 import { useMapStore } from './mapStore';

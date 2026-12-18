@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Task } from '../types/schema';
+import type { Task } from '../../shared/schema';
 
 /** What the map centre came from: the fallback (tasks or app default), the event area, or the player */
 export type CentreSource = 'fallback' | 'event' | 'player';

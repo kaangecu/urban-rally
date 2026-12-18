@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { markerIcon } from './markerIcon';
 
 const task = { id: 'r', title: 'Café <Ost> & "West"', type: 'GPS', points: 80, isActive: true } as Task;

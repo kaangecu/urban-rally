@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Task } from '../../types/schema';
+import type { Task } from '../../../shared/schema';
 import { getStartView } from './markers';
 import { useMapStore } from '../../store/mapStore';
 

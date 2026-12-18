@@ -3,7 +3,7 @@
  */
 
 import { Camera, CircleHelp, Flag, MapPin, QrCode, Sparkles, Star, Video, type LucideIcon } from 'lucide-react';
-import type { TaskType } from '../types/schema';
+import type { TaskType } from '../../shared/schema';
 
 export interface TaskTypeInfo {
   label: string;

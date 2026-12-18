@@ -17,7 +17,7 @@ import { Sheet } from '../../components/ui/Sheet';
 import { TaskTypeTag } from '../../components/ui/TaskTypeTag';
 import { getTileLayer } from '../../config/app.config';
 import { getThemeName } from '../../utils/theme';
-import { getInitialCenter, getMarkerState, type MarkerState } from './markers';
+import { getMarkerState, getStartView, type MarkerState } from './markers';
 import { markerIcon } from './markerIcon';
 
 // Map controller component to handle center/zoom updates
@@ -146,22 +146,22 @@ export function GameMapView() {
   const zoom = useMapStore((state) => state.zoom);
   const userLocation = useMapStore((state) => state.userLocation);
   const selectedMarkerId = useMapStore((state) => state.selectedMarkerId);
-  const setCenter = useMapStore((state) => state.setCenter);
-  const setZoom = useMapStore((state) => state.setZoom);
+  const centreSource = useMapStore((state) => state.centreSource);
+  const setStartView = useMapStore((state) => state.setStartView);
   const setSelectedMarkerId = useMapStore((state) => state.setSelectedMarkerId);
   const setMapReady = useMapStore((state) => state.setMapReady);
   const focusOnUser = useMapStore((state) => state.focusOnUser);
 
-  // Start on the event area (mapCenter, mapZoom); the middle of the tasks only
-  // until the event has loaded. The player's own position takes over once known.
+  // Start on the event area (mapCenter, mapZoom), or on the middle of the tasks
+  // until the event has loaded, then move to the event area once. The player's
+  // own position takes over once known, and nothing moves the map after that.
   useEffect(() => {
-    if (!center) {
-      const [lat, lng] = getInitialCenter(tasks, event?.mapCenter);
-      setCenter(lat, lng);
-      if (event?.mapZoom) setZoom(event.mapZoom);
-      setMapReady(true);
-    }
-  }, [center, tasks, event, setCenter, setZoom, setMapReady]);
+    const view = getStartView(centreSource, tasks, event);
+    if (!view) return;
+    const same = center && center[0] === view.center[0] && center[1] === view.center[1];
+    if (!same || view.source !== centreSource) setStartView(view);
+    setMapReady(true);
+  }, [center, centreSource, tasks, event, setStartView, setMapReady]);
 
   if (!center) return null;
 

@@ -18,7 +18,8 @@ import type { Event } from '../../types/schema';
 
 /** Empty-list text: the start time while the event hasn't started, else a general hint */
 function emptyListText(event: Event | null): string {
-  if (!event || event.startDate.getTime() <= Date.now()) {
+  // startDate can be missing on a badly made event (event.service leaves it out)
+  if (!event || !(event.startDate instanceof Date) || event.startDate.getTime() <= Date.now()) {
     return 'Your organisers open tasks when the event starts. Check back then.';
   }
   const day = event.startDate.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });

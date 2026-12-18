@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getFirebaseAuth } from '../services/firebase.service';
+import { forgetEmailForLink } from '../services/emailLink';
 import { leaveTeam, loadTeam } from '../services/team.service';
 import { useAuthStore } from '../store/authStore';
 
@@ -76,6 +77,7 @@ export function useAuthSession() {
       await leaveTeam().catch((error) => console.error('[useAuthSession] leaveTeam failed', error));
     }
     clear();
+    forgetEmailForLink();
     await signOut(getFirebaseAuth());
   };
 

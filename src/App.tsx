@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router';
 import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
+import { useEmailLinkSignIn } from './hooks/useEmailLinkSignIn';
+import { sendEmailLink } from './services/emailLink';
 import { ANONYMOUS_LOGOUT_WARNING, logoutLosesTeam, useAuthSession } from './hooks/useAuthSession';
 import { useEventTasks } from './hooks/useEventTasks';
 import { useEventStore } from './store/eventStore';
@@ -21,6 +23,24 @@ function App() {
   
   // Real-time sync team data with Firestore
   useTeamSync();
+  useEmailLinkSignIn();
+
+  // Minimal email offer until Screens v2 #38 designs the real one
+  const saveProgress = async () => {
+    const email = window.prompt('Get a sign-in link by email, so you can come back on any phone:');
+    if (!email?.trim()) return;
+    try {
+      await sendEmailLink(email);
+      window.alert(`Sent. Open the link in the email to ${email.trim()} on this phone to save your progress. After that, a new link brings you back on any phone.`);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      window.alert(
+        code === 'auth/invalid-email'
+          ? 'That email address does not look right.'
+          : 'Could not send the link. Please try again.'
+      );
+    }
+  };
 
   // The event's tasks, read once for every screen (a reload on /map needs them too)
   useEventTasks();
@@ -56,6 +76,7 @@ function App() {
         teamName={team.teamName || team.accessCode}
         eventName={event?.name || tenant?.name || 'UrbanRally'}
         score={team.score}
+        onSaveProgress={saveProgress}
         onLogout={() => {
           // Without a saved email an anonymous player can't come back, so ask first
           if (logoutLosesTeam() && !window.confirm(ANONYMOUS_LOGOUT_WARNING)) return;

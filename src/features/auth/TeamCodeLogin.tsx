@@ -22,6 +22,7 @@ import { useAuthStore } from '../../store/authStore';
 import { joinErrorMessage, joinTeamWithCode } from '../../services/team.service';
 import { applyTenantTheme } from '../../services/tenant.service';
 import { CONSENT_VERSION } from '../../../shared/consent';
+import { sendEmailLink } from '../../services/emailLink';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { TermsOfService } from '../../components/legal/TermsOfService';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';
@@ -146,6 +147,10 @@ export function TeamCodeLogin({ initialCode }: { initialCode?: string } = {}) {
       applyTenantTheme(tenant);
       setTenant(tenant);
       setTeam(team);
+      // An email given at join gets a sign-in link; a failure here must not undo the join
+      if (formData.email.trim()) {
+        sendEmailLink(formData.email).catch((error) => console.error('Email link not sent:', error));
+      }
     } catch (err) {
       console.error('Login error:', err);
       setError(joinErrorMessage(err));

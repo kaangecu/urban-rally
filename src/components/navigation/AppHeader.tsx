@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut } from 'lucide-react';
+import { ChevronDown, LogOut, Mail } from 'lucide-react';
 import { ScoreReadout } from '../ui/ScoreReadout';
 
 interface AppHeaderProps {
@@ -7,9 +7,11 @@ interface AppHeaderProps {
   eventName: string;
   score: number;
   onLogout: () => void;
+  /** Email sign-in link offer (B4), until Screens v2 #38 designs the real one */
+  onSaveProgress?: () => void;
 }
 
-export function AppHeader({ teamName, eventName, score, onLogout }: AppHeaderProps) {
+export function AppHeader({ teamName, eventName, score, onLogout, onSaveProgress }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -56,6 +58,19 @@ export function AppHeader({ teamName, eventName, score, onLogout }: AppHeaderPro
           </div>
           {menuOpen && (
             <div id="team-menu" className="absolute left-0 top-full mt-2 min-w-48 p-2 rounded-card bg-surface-raised border border-line shadow-card">
+              {onSaveProgress && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onSaveProgress();
+                  }}
+                  className="flex w-full items-center gap-2 min-h-touch px-3 rounded-control text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring"
+                >
+                  <Mail className="size-5" aria-hidden="true" />
+                  Save progress
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onLogout}

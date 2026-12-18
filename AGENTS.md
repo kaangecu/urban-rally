@@ -53,13 +53,30 @@ For each change:
 
 1. Explore: read only the files the task needs.
 2. Plan: use plan mode unless the change fits in one sentence. Anything bigger than a few files gets a one-page spec from `docs/specs/TEMPLATE.md` first.
-3. Tests first: write failing tests that describe the change and stop so I can read them. Don't change them afterwards without asking.
+3. Tests first: write failing tests that describe the change and stop so I can read them. Don't change them afterwards without asking. Every acceptance criterion gets a test. Mock Firebase and `src/services/`, not components; a change to routing or data loading adds one test that renders the real `App` at a URL (see `src/App.test.tsx`).
 4. Implement until `npm run check` passes.
 5. Explain the diff in a few sentences, including anything new to me.
-6. Open a small PR (under about 300 lines) with a clear title and description.
+6. Open a small PR (under about 300 lines) with a clear title, filling in `.github/pull_request_template.md`. The `PR gate` check fails on empty sections.
 
 - Bugs: my first attempt at any bug is mine. Explain what you see and where to look; fix it only when I ask.
 - Before a merge, run `/code-review`. Add `/security-review` for rules, auth or upload changes. Report findings; don't chase every one.
 - Parallel work goes in a separate worktree (`claude --worktree <name>`), at most two sessions at once.
 - Cloud sessions only take chores: CI, dependencies, docs, config. Features are paired on my laptop.
+- Tickets and specs have "Acceptance criteria → tests" and "Entry points and lifecycle" (see `docs/specs/TEMPLATE.md`). Tickets created through the API copy those sections from `.github/ISSUE_TEMPLATE/ticket.yml`.
+- When a logged decision changes a ticket, edit that issue's acceptance criteria in the same step. A speed or refactor pass re-reads the criteria and decisions of every PR it touches.
+- Don't stack a feature on a branch where the app can't run end to end. If a decision overrides that, the PR stays draft.
+- PRs merge into `main` only, bottom of a stack first. Merged branches are deleted, so GitHub moves the next PR to `main`.
+- A review finding gets a commit that fixes it or a linked issue, then its thread is resolved. Never reply "in the next push". Don't mark a PR ready while a thread is open; `main` refuses the merge anyway.
 - When the same mistake happens twice, add one line here.
+
+## Review
+
+Check these on every PR, besides correctness, and report each miss:
+
+- For each piece of shared state: who loads it, and does every route that reads it work from a cold load or reload?
+- What does logout reset? Can a second team on the same phone see the first team's event, map area, tasks or URL?
+- Which async reads can race or land out of order?
+- Which decision-log entries touch this ticket, and are they in the diff?
+- Does every acceptance criterion have a test that fails without the change?
+
+Severity: an unmet acceptance criterion is at least Medium. A blank or wrong main screen on a reachable path is High.

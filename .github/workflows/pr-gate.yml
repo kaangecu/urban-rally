@@ -1,0 +1,30 @@
+name: PR gate
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: PR gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Base branch is main
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ "$BASE" != "main" ]; then
+            echo "::error::This PR targets $BASE, not main. Merge the PR below it first; GitHub then moves this one to main."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event.pull_request.draft == false
+      - name: Description follows the PR template
+        if: github.event.pull_request.draft == false
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+        run: python3 .github/scripts/check_pr_body.py

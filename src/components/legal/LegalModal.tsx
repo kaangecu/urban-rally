@@ -4,18 +4,30 @@
  * Uses Framer Motion for smooth animations
  */
 
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, LazyMotion, m } from 'framer-motion';
+import { loadMotionFeatures } from '../../utils/motion';
 import { X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { defaultLegalLang, type LegalLang } from './language';
 
 interface LegalModalProps {
   isOpen: boolean;
   onClose: () => void;
-  title: string;
-  children: React.ReactNode;
+  title: Record<LegalLang, string>;
+  children: (lang: LegalLang) => React.ReactNode;
 }
 
+const LANGS: LegalLang[] = ['en', 'de'];
+
 export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps) {
+  const [lang, setLang] = useState<LegalLang>(() => defaultLegalLang());
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  const switchLang = (next: LegalLang) => {
+    setLang(next);
+    contentRef.current?.scrollTo?.({ top: 0 });
+  };
+
   // Prevent body scroll when modal is open
   useEffect(() => {
     if (isOpen) {
@@ -42,11 +54,12 @@ export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps
   }, [isOpen, onClose]);
 
   return (
+    <LazyMotion features={loadMotionFeatures}>
     <AnimatePresence>
       {isOpen && (
         <>
           {/* Backdrop */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -57,7 +70,7 @@ export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps
 
           {/* Modal */}
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -70,22 +83,40 @@ export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  {title}
+              <div className="flex items-center justify-between gap-2 p-4 sm:p-6 border-b border-gray-200 dark:border-gray-700">
+                <h2 lang={lang} className="min-w-0 break-words hyphens-auto text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
+                  {title[lang]}
                 </h2>
+                <div className="ml-auto flex shrink-0 rounded-full border border-gray-300 dark:border-gray-600 overflow-hidden">
+                  {LANGS.map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => switchLang(l)}
+                      aria-pressed={lang === l}
+                      className={`min-h-11 min-w-11 px-3 text-sm font-semibold ${
+                        lang === l
+                          ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900'
+                          : 'text-gray-700 dark:text-gray-300'
+                      }`}
+                    >
+                      {l.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
                 <button
+                  type="button"
                   onClick={onClose}
-                  className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                  aria-label="Close modal"
+                  className="shrink-0 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  aria-label={lang === 'de' ? 'Schließen' : 'Close'}
                 >
                   <X className="w-6 h-6 text-gray-500 dark:text-gray-400" />
                 </button>
               </div>
 
               {/* Content */}
-              <div className="flex-1 overflow-y-auto p-6">
-                {children}
+              <div ref={contentRef} lang={lang} className="flex-1 overflow-y-auto p-6">
+                {children(lang)}
               </div>
 
               {/* Footer */}
@@ -94,13 +125,14 @@ export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps
                   onClick={onClose}
                   className="w-full py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition-colors"
                 >
-                  Close / Schließen
+                  {lang === 'de' ? 'Schließen' : 'Close'}
                 </button>
               </div>
-            </motion.div>
+            </m.div>
           </div>
         </>
       )}
     </AnimatePresence>
+    </LazyMotion>
   );
 }

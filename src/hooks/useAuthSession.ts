@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getFirebaseAuth } from '../services/firebase.service';
+import { forgetEmailForLink } from '../services/emailLink';
 import { leaveTeam, loadTeam } from '../services/team.service';
 import { useAuthStore } from '../store/authStore';
 
@@ -22,14 +23,21 @@ export function logoutLosesTeam(): boolean {
  */
 export function useAuthSession() {
   const team = useAuthStore((state) => state.team);
-  const clear = useAuthStore((state) => state.clear);
+  const clear = useAuthStore((state) => state.logout);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     // Restores the team named in the token's teamId claim, if the store has another one
     const restoreTeam = async (user: User) => {
-      const { claims } = await getIdTokenResult(user);
+      let claims: Record<string, unknown>;
+      try {
+        ({ claims } = await getIdTokenResult(user));
+      } catch (error) {
+        // Offline with a token that needs a refresh: keep playing with the stored team
+        console.warn('[useAuthSession] Could not read the token; keeping the stored team', error);
+        return;
+      }
       const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
       // No claim means no team the rules would let this user read (an old
       // client's team, a player an organiser moved, a fresh email sign-in)
@@ -58,6 +66,7 @@ export function useAuthSession() {
         clear();
         return;
       }
+      useAuthStore.setState({ isAuthenticated: true });
       void restoreTeam(user);
     });
   }, [clear]);
@@ -68,6 +77,7 @@ export function useAuthSession() {
       await leaveTeam().catch((error) => console.error('[useAuthSession] leaveTeam failed', error));
     }
     clear();
+    forgetEmailForLink();
     await signOut(getFirebaseAuth());
   };
 

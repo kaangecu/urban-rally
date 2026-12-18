@@ -1,0 +1,42 @@
+name: Ticket
+description: One piece of work, small enough for one PR
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What changes, in a few sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria → tests
+      description: One row per criterion, naming the test that will prove it. Write the tests first.
+      value: |
+        | Criterion | Test |
+        |---|---|
+        |  |  |
+    validations:
+      required: true
+  - type: checkboxes
+    id: lifecycle
+    attributes:
+      label: Entry points and lifecycle
+      description: Tick each case that applies; each ticked case needs a criterion above.
+      options:
+        - label: Cold load and reload on each URL this touches
+        - label: Slow or failed read
+        - label: Logout, then a second team on the same phone
+        - label: Data changing during the event
+        - label: Missing or bad fields
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions that change this ticket
+      description: Links to decision-log entries. Update the criteria above when one lands.
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issues or PRs that must be on main first, so the app runs end to end.

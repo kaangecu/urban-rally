@@ -224,4 +224,15 @@ describe('submitTask', () => {
     const submission = (await db.doc(`submissions/${teamId}_submit-photo`).get()).data()!;
     expect(submission).toMatchObject({ status: 'approved', pointsAwarded: 20, mediaPath: path, submittedLocation: BERLIN });
   });
+
+  it('refuses a video upload for a photo task', async () => {
+    const { teamId, idToken } = await member();
+    const path = `submissions/${TENANT}/submit-event/${teamId}/submit-photo`;
+    await getStorage(app).bucket(BUCKET).file(path).save(Buffer.from('mp4'), { contentType: 'video/mp4' });
+
+    const response = await submit({ taskId: 'submit-photo', location: BERLIN }, idToken);
+
+    expect(response.body.error?.status).toBe('FAILED_PRECONDITION');
+    expect((await team(teamId)).score).toBe(0);
+  });
 });

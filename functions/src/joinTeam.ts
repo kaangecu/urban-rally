@@ -1,8 +1,8 @@
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CONSENT_VERSION } from '../../shared/consent';
 import { memberConverter } from '../../shared/converters';
-import { CONSENT_VERSION } from '../../shared/legal';
 import { rushMinInstances } from './options';
 import type { Event, Member, Team, Tenant } from '../../shared/schema';
 
@@ -24,7 +24,7 @@ export interface JoinTeamResult {
   eventId: string;
 }
 
-type Reason = 'consent-outdated' | 'already-on-team' | 'team-inactive' | 'event-inactive' | 'tenant-inactive' | 'team-full';
+type Reason = 'already-on-team' | 'team-inactive' | 'event-inactive' | 'tenant-inactive' | 'team-full';
 
 const refuse = (reason: Reason, message: string) => new HttpsError('failed-precondition', message, { reason });
 
@@ -39,9 +39,10 @@ function parseRequest(data: unknown): JoinTeamRequest {
   if (typeof consentVersion !== 'string' || !consentVersion.trim()) {
     throw new HttpsError('invalid-argument', 'Accept the terms and privacy policy first.');
   }
-  // A page loaded before the texts changed showed older terms (I4)
+  // Consent only counts for the current texts, so an old app can't record consent to outdated ones
   if (consentVersion.trim() !== CONSENT_VERSION) {
-    throw refuse('consent-outdated', 'The terms have changed. Reload the page and accept them again.');
+    // The reason tells the app to load its newest version (I4)
+    throw new HttpsError('invalid-argument', 'The terms have changed. Reload the app and accept them again.', { reason: 'consent-outdated' });
   }
   return { code: code.trim().toUpperCase(), displayName: displayName.trim(), consentVersion: consentVersion.trim() };
 }
@@ -73,8 +74,12 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances:
     const matches = await tx.get(db.collection('teams').where('accessCode', '==', code).limit(1));
     if (!matches.empty) return matches.docs[0].ref;
 
-    // merge keeps teamId, the player's one-team record
-    tx.set(attemptsRef, inWindow ? { failures: attempts.failures + 1, windowStart: attempts.windowStart } : { failures: 1, windowStart: Date.now() }, { merge: true });
+    // merge: the record also holds the uid's team (set on join), which a wrong code must not wipe
+    tx.set(
+      attemptsRef,
+      inWindow ? { failures: attempts.failures + 1, windowStart: attempts.windowStart } : { failures: 1, windowStart: Date.now() },
+      { merge: true },
+    );
     return 'not-found';
   });
   if (lookup === 'blocked') {

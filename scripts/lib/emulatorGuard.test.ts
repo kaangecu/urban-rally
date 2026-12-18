@@ -33,3 +33,20 @@ describe('assertEmulatorOnly', () => {
     ).toThrow(/FIRESTORE_EMULATOR_HOST/);
   });
 });
+
+describe('assertEmulatorOnly host check', () => {
+  it('refuses an emulator host that is not on this machine', () => {
+    expect(() =>
+      assertEmulatorOnly({ ...emulatorEnv, FIRESTORE_EMULATOR_HOST: 'some-remote:8080' }, 'demo-urban-rally'),
+    ).toThrow(/local/);
+  });
+
+  it('accepts localhost and [::1]', () => {
+    expect(() =>
+      assertEmulatorOnly(
+        { FIRESTORE_EMULATOR_HOST: 'localhost:8080', FIREBASE_AUTH_EMULATOR_HOST: '[::1]:9099' },
+        'demo-urban-rally',
+      ),
+    ).not.toThrow();
+  });
+});

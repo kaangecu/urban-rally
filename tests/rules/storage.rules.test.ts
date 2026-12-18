@@ -1,13 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import {
   assertFails,
   assertSucceeds,
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
-import { getBytes, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 
 const PLAYER = 'player-uid';
 const SUBMISSION_A = 'submissions/esn-berlin/welcome-week/team-a/task-1';
@@ -33,13 +32,11 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.clearStorage();
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'teams/team-a'), { uid: PLAYER });
-    await setDoc(doc(ctx.firestore(), 'teams/team-b'), { uid: 'other-player' });
     await uploadBytes(ref(ctx.storage(), SUBMISSION_B), photo, asJpeg);
   });
 });
 
-const asPlayer = () => env.authenticatedContext(PLAYER).storage();
+const asPlayer = () => env.authenticatedContext(PLAYER, { teamId: 'team-a', tenantId: 'esn-berlin' }).storage();
 const asStranger = () => env.authenticatedContext('stranger-uid').storage();
 
 describe('submission media', () => {
@@ -56,6 +53,25 @@ describe('submission media', () => {
 
   test("a team cannot upload into another team's folder", async () => {
     await assertFails(uploadBytes(ref(asPlayer(), SUBMISSION_B), photo, asJpeg));
+  });
+
+  test("uploads must sit under the member's own tenant", async () => {
+    const otherTenant = 'submissions/other-org/welcome-week/team-a/task-1';
+    await assertFails(uploadBytes(ref(asPlayer(), otherTenant), photo, asJpeg));
+  });
+
+  test('a signed-in user without team claims cannot upload', async () => {
+    await assertFails(uploadBytes(ref(asStranger(), SUBMISSION_A), photo, asJpeg));
+  });
+
+  test('a submitted file cannot be replaced or deleted', async () => {
+    const storage = asPlayer();
+    // Its own path: clearStorage between tests doesn't always finish first
+    const path = 'submissions/esn-berlin/welcome-week/team-a/task-write-once';
+    await assertSucceeds(uploadBytes(ref(storage, path), photo, asJpeg));
+    await assertFails(uploadBytes(ref(storage, path), new Uint8Array([0xff, 0xd8, 0x00]), asJpeg));
+    // assertFails doesn't recognise the emulator's delete error, so check the code
+    await expect(deleteObject(ref(storage, path))).rejects.toMatchObject({ code: 'storage/unauthorized' });
   });
 
   test('non-media files are rejected', async () => {

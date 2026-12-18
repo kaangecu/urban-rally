@@ -23,29 +23,33 @@ service firebase.storage {
       return request.resource.size < 50 * 1024 * 1024; // 50MB max for videos
     }
     
-    // Check if user's UID matches the team's UID in Firestore
-    function isTeamMember(teamId) {
-      return isAuthenticated() 
-             && firestore.get(/databases/(default)/documents/teams/$(teamId)).data.uid == request.auth.uid;
+    // Membership comes from the claims joinTeam sets, with no Firestore read
+    function isTeamMember(tenantId, teamId) {
+      return isAuthenticated()
+             && request.auth.token.teamId == teamId
+             && request.auth.token.tenantId == tenantId;
     }
     
     // Task Submissions - path without fileName segment
     match /submissions/{tenantId}/{eventId}/{teamId}/{taskId} {
-      allow write: if isTeamMember(teamId)
+      // Write-once: submitTask approves the file that is there, so it can't
+      // be swapped or removed afterwards (only the Admin SDK can)
+      allow create: if resource == null
+                   && isTeamMember(tenantId, teamId)
                    && ((isImage() && isValidImageSize()) || (isVideo() && isValidVideoSize()));
       // Only the submitting team; organizers review through the Admin SDK
-      allow read: if isTeamMember(teamId);
+      allow read: if isTeamMember(tenantId, teamId);
     }
     
     // Team Photo Uploads (scoped by tenant and team)
     match /uploads/{tenantId}/{eventId}/{teamId}/{fileName} {
       // Teams can upload their own photos
-      allow write: if isTeamMember(teamId)
+      allow write: if isTeamMember(tenantId, teamId)
                    && isImage()
                    && isValidImageSize();
       
       // Only the team itself; a public gallery needs explicit consent first
-      allow read: if isTeamMember(teamId);
+      allow read: if isTeamMember(tenantId, teamId);
     }
     
     // Tenant Logos (Admin only, public read)

@@ -9,6 +9,7 @@ interface AuthState {
   // State
   team: Team | null;
   tenant: Tenant | null;
+  /** Mirrors Firebase Auth (set by useAuthSession and on join), never persisted */
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
@@ -88,7 +89,7 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         team: state.team,
         tenant: state.tenant,
-        isAuthenticated: state.isAuthenticated,
+        // Not isAuthenticated: Firebase Auth restores that (useAuthSession), so a stale flag can't open the game
       }),
     }
   )

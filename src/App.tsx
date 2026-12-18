@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
+import { useAuthSession } from './hooks/useAuthSession';
 import { useEventTasks } from './hooks/useEventTasks';
 import { useEventStore } from './store/eventStore';
 import { TaskDetail } from './features/tasks/TaskDetail';
@@ -13,7 +14,8 @@ import { OfflineBanner } from './components/ui/OfflineBanner';
 import { applyTheme } from './utils/theme';
 
 function App() {
-  const { isAuthenticated, team, tenant, logout } = useAuthStore();
+  const { team, tenant } = useAuthStore();
+  const { status, logout } = useAuthSession();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   
@@ -39,8 +41,11 @@ function App() {
     }
   }, [tenant]);
 
+  // Wait for Firebase to restore the session before choosing a screen
+  if (status === 'loading') return null;
+
   // Login screen (including /join/:code) when signed out
-  if (!isAuthenticated || !team) {
+  if (status === 'join' || !team) {
     return <AppRoutes />;
   }
 

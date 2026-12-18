@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
+import { useEventTasks } from './hooks/useEventTasks';
 import { useEventStore } from './store/eventStore';
 import { TaskDetail } from './features/tasks/TaskDetail';
 import { TaskNotice } from './features/tasks/TaskNotice';
@@ -18,6 +19,9 @@ function App() {
   
   // Real-time sync team data with Firestore
   useTeamSync();
+
+  // The event's tasks, read once for every screen (a reload on /map needs them too)
+  useEventTasks();
 
   // The team's event (map area, start time, name), read once
   const event = useEventStore((state) => state.event);

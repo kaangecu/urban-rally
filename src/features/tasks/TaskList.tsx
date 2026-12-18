@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useEventStore } from '../../store/eventStore';
 import { useTaskStore } from '../../store/taskStore';
-import { getTasksByEvent, getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
+import { getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
 import { useMapStore } from '../../store/mapStore';
 import { useTrackUserLocation } from '../../hooks/useTrackUserLocation';
+import { useEventTasks } from '../../hooks/useEventTasks';
 import { calculateDistance } from '../../utils/geo.utils';
 import { formatPoints } from '../../utils/format';
 import { Alert } from '../../components/ui/Alert';
@@ -34,39 +35,13 @@ export function TaskList() {
     error, 
     filter, 
     sortBy,
-    setTasks, 
-    setLoading, 
-    setError,
     setFilter,
   } = useTaskStore();
   const userLocation = useMapStore((state) => state.userLocation);
   useTrackUserLocation();
 
-  // Read the tasks once per event. Not on every team snapshot (a new team
-  // object after each score change) or each time the list opens again.
-  const eventId = team?.eventId;
-  const tenantId = team?.tenantId;
-  const hasTenant = !!tenant;
-  useEffect(() => {
-    if (!eventId || !tenantId || !hasTenant) return;
-    const loaded = useTaskStore.getState();
-    if (loaded.tasksEventId === eventId && loaded.tasks.length > 0) return;
-
-    const loadTasks = async () => {
-      setLoading(true);
-      try {
-        const fetchedTasks = await getTasksByEvent(eventId, tenantId);
-        setTasks(fetchedTasks, eventId);
-      } catch (err) {
-        console.error('Failed to load tasks:', err);
-        setError('Failed to load tasks. Please try again.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadTasks();
-  }, [eventId, tenantId, hasTenant, setLoading, setTasks, setError]);
+  // Read once per event; App reads them too, for the map
+  useEventTasks();
 
   // Nearest first once the player's location is known
   const effectiveSort = userLocation ? 'distance' : sortBy;

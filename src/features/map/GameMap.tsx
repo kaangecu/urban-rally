@@ -15,8 +15,8 @@ function MapLoadFailed() {
 }
 
 // Leaflet and the map code load the first time the map opens, so the join
-// screen and the task list start without them. The service worker precaches
-// the chunk, so it also opens offline.
+// screen and the task list start without them. Offline it opens only once the
+// generated service worker (D4, #116) precaches the chunk.
 const GameMapView = lazy(() =>
   import('./GameMapView').then(
     (module) => ({ default: module.GameMapView }),

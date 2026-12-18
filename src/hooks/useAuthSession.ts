@@ -11,13 +11,14 @@ export type AuthStatus = 'loading' | 'join' | 'game';
  */
 export function useAuthSession() {
   const team = useAuthStore((state) => state.team);
-  const clear = useAuthStore((state) => state.clear);
+  const clear = useAuthStore((state) => state.logout);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
   useEffect(() => {
     return onAuthStateChanged(getFirebaseAuth(), (user) => {
       setSignedIn(!!user);
-      if (!user) clear();
+      if (user) useAuthStore.setState({ isAuthenticated: true });
+      else clear();
     });
   }, [clear]);
 

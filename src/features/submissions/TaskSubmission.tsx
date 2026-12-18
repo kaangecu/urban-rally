@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ProgressBar } from '../../components/ui/ProgressBar';
+import { Button } from '../../components/ui/Button';
 import type { Task } from '../../types/schema';
 import { CameraCapture } from './CameraCapture';
 import { VideoCapture } from './VideoCapture';
@@ -6,28 +8,63 @@ import { QuizInput } from './QuizInput';
 import { uploadImage, uploadVideo } from '../../services/storage.service';
 import { createSubmission, verifyGPSLocation } from '../../services/submission.service';
 import { useAuthStore } from '../../store/authStore';
+import { useTaskStore } from '../../store/taskStore';
 import { validateQuizAnswer } from '../../utils/quizValidation';
-import { MapPin, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
+import { submissionFailed } from '../../utils/messages';
+import { formatPoints } from '../../utils/format';
+import { MapPin, CheckCircle, AlertCircle } from 'lucide-react';
 
 interface TaskSubmissionProps {
   task: Task;
+  /** The submission was saved, even if the player has left: the points earned, or null if the team had already done it */
+  onSent?: (points: number | null) => void;
+  /** Closes this capture once it is done; never called after the player left */
   onSuccess: () => void;
+  /** A photo or video upload failed after the player left the screen */
+  onSendFailed?: () => void;
   onCancel: () => void;
 }
 
+const NO_MISSES: (string | number)[] = [];
+
 type SubmissionState = 'idle' | 'capture' | 'uploading' | 'success' | 'error' | 'failed';
 
-export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess, onCancel }) => {
+export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, onSuccess, onSendFailed, onCancel }) => {
   const { team, tenant } = useAuthStore();
-  const [state, setState] = useState<SubmissionState>('idle');
+  // The detail's primary button already confirmed, so capture opens at once
+  const [state, setState] = useState<SubmissionState>('capture');
   const [error, setError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [userLocation, setUserLocation] = useState<GeolocationPosition | null>(null);
   const [distanceFromTask, setDistanceFromTask] = useState<number | null>(null);
+  // Check-ins wait for the location check before the camera opens, so a late fix can't pull the player out mid-shot
+  const [locationChecked, setLocationChecked] = useState(() => task.type !== 'GPS' || !navigator.geolocation);
   
-  // Quiz attempt tracking (Phase 1)
-  const [quizAttempts, setQuizAttempts] = useState<number>(0);
+  // The captured file stays in memory so Try again resends it without a new photo
+  const [lastFile, setLastFile] = useState<{ kind: 'photo' | 'video'; file: File } | null>(null);
+  // Set when the player leaves during an upload, by Keep playing or any unmount; the upload carries on without them
+  const leftRef = useRef(false);
+  useEffect(() => {
+    leftRef.current = false;
+    return () => {
+      leftRef.current = true;
+    };
+  }, []);
+  const finish = (points: number | null) => {
+    onSent?.(points);
+    if (!leftRef.current) onSuccess();
+  };
+  // A quiz can award less than the task's points (later attempt, forgiven typo)
+  const [awardedPoints, setAwardedPoints] = useState<number | null>(null);
+  const setUploadingTaskId = useTaskStore((s) => s.setUploadingTaskId);
+
+  // Quiz attempt tracking (Phase 1); stored per task so a reopen can't reset it
   const maxQuizAttempts = 3;
+  const quizProgress = useTaskStore((s) => s.quizProgress[task.id]);
+  const recordQuizMiss = useTaskStore((s) => s.recordQuizMiss);
+  const quizAttempts = quizProgress?.attempts ?? 0;
+  const wrongAnswers = quizProgress?.wrong ?? NO_MISSES;
+  const quizFailed = task.type === 'QUIZ' && (state === 'failed' || quizAttempts >= maxQuizAttempts);
 
   console.log('🎯 TaskSubmission rendered', { 
     taskType: task.type, 
@@ -53,12 +90,16 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
             
             if (!distance.isValid) {
               setDistanceFromTask(distance.distance);
+              // Only leave capture; never interrupt an upload or a result
+              setState((current) => (current === 'capture' ? 'idle' : current));
             }
           }
+          setLocationChecked(true);
         },
         (err) => {
           console.error('Error getting location:', err);
           setError('Unable to get your location. Please enable location services.');
+          setLocationChecked(true);
         },
         { enableHighAccuracy: true }
       );
@@ -71,8 +112,11 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
       return;
     }
 
+    setLastFile({ kind: 'photo', file });
+    setUploadProgress(0);
     setState('uploading');
     setError(null);
+    setUploadingTaskId(task.id);
 
     try {
       // Upload photo
@@ -97,7 +141,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
 
       setState('success');
       setTimeout(() => {
-        onSuccess();
+        finish(task.points);
       }, 1500);
     } catch (err) {
       console.error('Error submitting photo:', err);
@@ -107,13 +151,16 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
         setError('✅ You have already completed this task!');
         setState('success'); // Show as success since task is done
         setTimeout(() => {
-          onSuccess();
+          finish(null);
         }, 2000);
         return;
       }
       
-      setError(err instanceof Error ? err.message : 'Failed to submit photo');
+      setError(submissionFailed('photo'));
       setState('error');
+      if (leftRef.current) onSendFailed?.();
+    } finally {
+      setUploadingTaskId(null);
     }
   };
 
@@ -123,8 +170,11 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
       return;
     }
 
+    setLastFile({ kind: 'video', file });
+    setUploadProgress(0);
     setState('uploading');
     setError(null);
+    setUploadingTaskId(task.id);
 
     try {
       // Upload video
@@ -149,7 +199,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
 
       setState('success');
       setTimeout(() => {
-        onSuccess();
+        finish(task.points);
       }, 1500);
     } catch (err) {
       console.error('Error submitting video:', err);
@@ -159,13 +209,16 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
         setError('✅ You have already completed this task!');
         setState('success'); // Show as success since task is done
         setTimeout(() => {
-          onSuccess();
+          finish(null);
         }, 2000);
         return;
       }
       
-      setError(err instanceof Error ? err.message : 'Failed to submit video');
+      setError(submissionFailed('video'));
       setState('error');
+      if (leftRef.current) onSendFailed?.();
+    } finally {
+      setUploadingTaskId(null);
     }
   };
 
@@ -221,20 +274,10 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
       
       // If answer is wrong, increment attempts and show feedback
       if (!validationResult.isCorrect) {
-        setQuizAttempts(currentAttempt);
+        recordQuizMiss(task.id, answer);
         const attemptsRemaining = maxQuizAttempts - currentAttempt;
         
-        if (attemptsRemaining > 0) {
-          setError(
-            `${validationResult.feedback}\nYou have ${attemptsRemaining} ${
-              attemptsRemaining === 1 ? 'attempt' : 'attempts'
-            } remaining.`
-          );
-          setState('idle'); // Allow retry
-        } else {
-          setError(`${validationResult.feedback}\n❌ Maximum attempts reached. Task failed.`);
-          setState('failed');
-        }
+        setState(attemptsRemaining > 0 ? 'capture' : 'failed');
         return;
       }
       
@@ -252,19 +295,20 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
           : undefined,
       });
 
+      setAwardedPoints(pointsAwarded);
       setState('success');
       
       // Show success message with points info (including fuzzy match indicator)
       if (validationResult.isFuzzyMatch) {
-        setError(`${validationResult.feedback} +${pointsAwarded} points (typo forgiven)`);
+        setError(`${validationResult.feedback} ${formatPoints(pointsAwarded, { signed: true })} (typo forgiven)`);
       } else if (currentAttempt === 1) {
-        setError(`✅ Correct! Perfect score: +${pointsAwarded} points`);
+        setError(`✅ Correct! Perfect score: ${formatPoints(pointsAwarded, { signed: true })}`);
       } else {
-        setError(`✅ Correct! +${pointsAwarded} points (${currentAttempt} attempts)`);
+        setError(`✅ Correct! ${formatPoints(pointsAwarded, { signed: true })} (${currentAttempt} attempts)`);
       }
       
       setTimeout(() => {
-        onSuccess();
+        finish(pointsAwarded);
       }, 1500);
     } catch (err) {
       console.error('Error submitting quiz:', err);
@@ -274,12 +318,12 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
         setError('✅ You have already completed this task!');
         setState('success'); // Show as success since task is done
         setTimeout(() => {
-          onSuccess();
+          finish(null);
         }, 2000);
         return;
       }
       
-      setError(err instanceof Error ? err.message : 'Failed to submit answer');
+      setError(submissionFailed('answer'));
       setState('error');
     }
   };
@@ -298,45 +342,55 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
     setState('capture');
   };
 
+  const renderQuiz = () => (
+    <QuizInput
+      // A new attempt starts with a clean form, so a wrong choice is never left selected
+      key={quizAttempts}
+      question={task.description}
+      type={task.quizType || 'text'}
+      options={task.quizOptions}
+      hint={task.quizHint}
+      onSubmit={handleQuizSubmit}
+      onCancel={onCancel}
+      attemptsLeft={maxQuizAttempts - quizAttempts}
+      wrongAnswers={wrongAnswers}
+      failed={quizFailed}
+    />
+  );
+
+  if (quizFailed) {
+    return renderQuiz();
+  }
+
   // Render capture interfaces
   if (state === 'capture') {
     console.log('📸 Rendering capture interface for type:', task.type);
     
     if (task.type === 'PHOTO') {
       console.log('📸 Rendering CameraCapture');
-      return <CameraCapture onCapture={handlePhotoCapture} onCancel={() => setState('idle')} />;
+      return <CameraCapture brief={task.title} onCapture={handlePhotoCapture} onCancel={onCancel} />;
     }
     
     if (task.type === 'VIDEO') {
       console.log('🎥 Rendering VideoCapture');
-      return <VideoCapture onCapture={handleVideoCapture} onCancel={() => setState('idle')} />;
+      return <VideoCapture onCapture={handleVideoCapture} onCancel={onCancel} />;
     }
     
     if (task.type === 'QUIZ' && task.description) {
-      console.log('❓ Rendering QuizInput');
+      return renderQuiz();
+    }
+
+    if (!locationChecked) {
       return (
-        <QuizInput 
-          question={task.description}
-          type={task.quizType || 'text'}
-          options={task.quizOptions}
-          hint={task.quizHint}
-          onSubmit={handleQuizSubmit}
-          onCancel={() => setState('idle')}
-          // Phase 3: Pass attempt tracking props
-          currentAttempt={quizAttempts + 1} // Next attempt number
-          maxAttempts={maxQuizAttempts}
-          progressiveHints={[
-            task.quizHint || '',  // First hint (from task)
-            '🔍 Think carefully about the answer...',  // Second attempt hint
-            '💭 Consider alternative spellings or common variations...', // Third attempt hint
-          ]}
-        />
+        <div role="status" className="fixed inset-0 z-[110] grid place-items-center bg-scrim text-text">
+          <p className="px-6 py-4 rounded-card bg-surface-raised border border-line">Checking your location…</p>
+        </div>
       );
     }
 
     if (task.type === 'GPS' || task.type === 'GPS_LOCATION') {
       console.log('📍 Rendering CameraCapture for GPS');
-      return <CameraCapture onCapture={handlePhotoCapture} onCancel={() => setState('idle')} />;
+      return <CameraCapture brief={task.title} onCapture={handlePhotoCapture} onCancel={onCancel} />;
     }
     
     console.log('⚠️ No matching task type, returning null');
@@ -376,11 +430,12 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
 
       {/* Error Message */}
       {state === 'error' && error && (
-        <div className="mb-4 p-4 rounded-xl border border-red-500/30 bg-red-950/30 backdrop-blur-sm flex items-start gap-3">
-          <div className="absolute inset-0 opacity-10 bg-[linear-gradient(45deg,rgba(239,68,68,0.2)_1px,transparent_1px)] bg-[length:10px_10px] rounded-xl" />
-          <AlertCircle className="relative w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />
-          <div className="relative">
-            <p className="text-sm font-bold text-red-300 uppercase tracking-wider">Submission Failed</p>
+        <div role="alert" className="mb-4 p-4 rounded-xl border border-red-500/30 bg-red-950/30 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-bold text-red-300">
+              {lastFile ? 'Not sent yet. Keep this screen open and try again.' : 'Not sent'}
+            </p>
             <p className="text-sm text-red-200 mt-1">{error}</p>
           </div>
         </div>
@@ -395,85 +450,55 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
           </div>
           <h3 className="text-xl sm:text-2xl font-bold text-white mb-2">Task Completed!</h3>
           <div className="inline-block bg-gradient-to-r from-green-500 to-emerald-600 px-6 py-3 rounded-full shadow-[0_0_20px_-3px_rgba(34,197,94,0.6)]">
-            <p className="text-white font-bold text-lg">+{task.points} XP</p>
+            <p className="text-white font-bold text-lg">{formatPoints(awardedPoints ?? task.points, { signed: true })}</p>
           </div>
         </div>
       )}
 
-      {/* Uploading State */}
+      {/* Uploading State: the player can leave and the upload carries on */}
       {state === 'uploading' && (
-        <div className="p-6 sm:p-8 text-center">
-          <div className="relative inline-block mb-6">
-            <div className="absolute inset-0 bg-cyan-500/30 blur-3xl rounded-full" />
-            <Loader2 className="relative w-12 h-12 sm:w-16 sm:h-16 text-cyan-400 mx-auto animate-spin" />
-          </div>
-          <h3 className="text-lg sm:text-xl font-semibold text-white mb-4">Uploading...</h3>
-          
-          {/* Progress Bar */}
-          <div className="relative w-full h-3 bg-white/5 rounded-full border border-white/10 overflow-hidden backdrop-blur-sm">
-            <div
-              className="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-300 shadow-[0_0_10px_-2px_rgba(6,182,212,0.8)]"
-              style={{ width: `${uploadProgress}%` }}
-            />
-          </div>
-          <p className="text-sm text-cyan-300 mt-3 font-semibold">{uploadProgress}%</p>
+        <div className="flex flex-col gap-4 p-2 text-white">
+          <ProgressBar
+            label={`Sending your ${lastFile?.kind ?? 'answer'}`}
+            value={Math.round(uploadProgress)}
+            max={100}
+            valueText={`${Math.round(uploadProgress)}%`}
+          />
+          {lastFile && (
+            <Button
+              variant="secondary"
+              block
+              onClick={onCancel}
+            >
+              Keep playing
+            </Button>
+          )}
         </div>
       )}
 
-      {/* Initial State - Submit Button */}
+      {/* Too far: the only idle case, until the detail checks distance itself */}
       {state === 'idle' && (
-        <div className="space-y-4">
-          {/* XP Display */}
-          <div className="text-center mb-6">
-            <p className="text-gray-400 mb-3 text-sm sm:text-base">Ready to complete this task?</p>
-            <div className="inline-block bg-gradient-to-r from-pink-500 to-purple-600 px-6 sm:px-8 py-3 sm:py-4 rounded-full shadow-[0_0_20px_-3px_rgba(236,72,153,0.6)]">
-              <p className="text-white font-bold text-xl sm:text-2xl">+{task.points} XP</p>
-            </div>
-          </div>
-
-          {/* Primary Action Button */}
-          <button
-            onClick={startCapture}
-            disabled={task.type === 'GPS' && distanceFromTask !== null}
-            className="group relative w-full overflow-hidden rounded-lg font-bold py-4 sm:py-5 px-6 
-                     disabled:opacity-50 disabled:cursor-not-allowed touch-manipulation"
-            style={{ minHeight: '56px' }}
-          >
-            {/* Gradient Background Layers */}
-            <div className="absolute inset-0 bg-gradient-to-r from-pink-600 to-purple-600 
-                          group-hover:from-pink-500 group-hover:to-purple-500 
-                          transition-all duration-300 group-disabled:from-gray-700 group-disabled:to-gray-600" />
-            <div className="absolute inset-0 bg-gradient-to-r from-pink-600 to-purple-600 
-                          blur-xl opacity-50 group-hover:opacity-70 
-                          transition-opacity duration-300 group-disabled:opacity-0" />
-            
-            {/* Button Content */}
-            <span className="relative z-10 text-white uppercase tracking-wider text-base sm:text-lg">
-              {task.type === 'PHOTO' && '📸 Take Photo'}
-              {task.type === 'VIDEO' && '🎥 Record Video'}
-              {task.type === 'QUIZ' && '❓ Answer Quiz'}
-              {(task.type === 'GPS' || task.type === 'GPS_LOCATION') && '📍 Take Photo at Location'}
-            </span>
-          </button>
-
-          {/* Secondary Action Button */}
-          <button
-            onClick={onCancel}
-            className="w-full py-4 px-6 border border-white/20 text-gray-300 
-                     hover:bg-white/10 hover:text-white rounded-lg backdrop-blur-sm 
-                     transition-all font-semibold touch-manipulation"
-            style={{ minHeight: '48px' }}
-          >
-            Cancel
-          </button>
-        </div>
+        <button
+          onClick={onCancel}
+          className="w-full py-4 px-6 border border-white/20 text-gray-300 
+                   hover:bg-white/10 hover:text-white rounded-lg backdrop-blur-sm 
+                   transition-all font-semibold touch-manipulation"
+          style={{ minHeight: '48px' }}
+        >
+          Close
+        </button>
       )}
 
       {/* Error State - Retry Button */}
       {state === 'error' && (
         <div className="space-y-4 mt-4">
           <button
-            onClick={startCapture}
+            onClick={() => {
+              const last = lastFile;
+              if (!last) return startCapture();
+              if (last.kind === 'photo') handlePhotoCapture(last.file);
+              else handleVideoCapture(last.file);
+            }}
             className="group relative w-full overflow-hidden rounded-lg font-bold py-4 sm:py-5 px-6 touch-manipulation"
             style={{ minHeight: '56px' }}
           >
@@ -487,7 +512,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSuccess,
             
             {/* Button Content */}
             <span className="relative z-10 text-white uppercase tracking-wider text-base sm:text-lg">
-              Try Again
+              Try again
             </span>
           </button>
 

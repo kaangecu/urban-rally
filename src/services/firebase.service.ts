@@ -8,15 +8,14 @@ import type { FirebaseApp } from 'firebase/app';
 import { 
   getAuth, 
   signInAnonymously,
-  setPersistence,
-  browserLocalPersistence,
   connectAuthEmulator
 } from 'firebase/auth';
 import type { Auth } from 'firebase/auth';
 import { 
-  getFirestore, 
-  enableIndexedDbPersistence,
-  connectFirestoreEmulator 
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  connectFirestoreEmulator
 } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
@@ -49,11 +48,16 @@ export const initializeFirebase = async (): Promise<void> => {
         : firebaseConfig
     );
     
-    // Initialize Auth with local persistence
+    // Signed in across reloads: getAuth keeps the session in IndexedDB (or
+    // localStorage) by default, and picks up a session saved in either
     auth = getAuth(app);
-    
-    // Initialize Firestore
-    db = getFirestore(app);
+
+    // Offline-first: documents are cached in IndexedDB and shared by every
+    // open tab (replaces the deprecated enableIndexedDbPersistence, which
+    // worked in the first tab only). Browsers without IndexedDB fall back to memory.
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    });
     
     // Initialize Storage
     storage = getStorage(app);
@@ -69,21 +73,7 @@ export const initializeFirebase = async (): Promise<void> => {
       connectFunctionsEmulator(functions, 'localhost', 5001);
       console.log('🔧 Connected to Auth, Firestore, Storage and Functions emulators');
     }
-    await setPersistence(auth, browserLocalPersistence);
 
-    // Enable offline persistence (CRITICAL for offline-first)
-    try {
-      await enableIndexedDbPersistence(db);
-      console.log('✅ Firestore offline persistence enabled');
-    } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code === 'failed-precondition') {
-        console.warn('⚠️ Multiple tabs open, persistence enabled in first tab only');
-      } else if (code === 'unimplemented') {
-        console.warn('⚠️ Browser does not support persistence');
-      }
-    }
-    
     console.log('✅ Firebase initialized successfully');
   } catch (error) {
     console.error('❌ Firebase initialization failed:', error);

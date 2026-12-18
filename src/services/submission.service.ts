@@ -47,6 +47,9 @@ export interface SubmitOutcome {
   team: Team | null;
 }
 
+// storage.rules: videos under 50 MB
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
 // Server messages for these codes are written for players (functions/src/submitTask.ts)
 const SHOWN_CODES = ['invalid-argument', 'failed-precondition', 'not-found', 'permission-denied', 'unauthenticated'];
 
@@ -59,7 +62,14 @@ export async function submitTask({ task, team, file, answer, location, onProgres
   if (file && !team.completedTaskIds.includes(task.id)) {
     // Same path as storage.rules and submitTask
     const path = `submissions/${team.tenantId}/${team.eventId}/${team.id}/${task.id}`;
-    const upload = task.type === 'VIDEO' ? uploadVideo : uploadImage;
+    const isVideo = task.type === 'VIDEO';
+    // The storage rule's size limit, checked first, so a refused upload only
+    // means "already uploaded" below. Photos are compressed below 5 MB, and a
+    // wrong file type passes the rule and submitTask names it.
+    if (isVideo && file.size >= MAX_VIDEO_BYTES) {
+      throw new Error('This video is too long. Record a shorter one (under 50 MB).');
+    }
+    const upload = isVideo ? uploadVideo : uploadImage;
     try {
       await upload(file, path, onProgress);
     } catch (error) {
@@ -82,7 +92,8 @@ export async function submitTask({ task, team, file, answer, location, onProgres
     throw new Error('Could not send. Try again.');
   }
 
-  const fresh = result.outcome === 'wrong' ? null : await getTeamById(team.id);
+  // The task is scored either way; if this read fails, useTeamSync brings the new score
+  const fresh = result.outcome === 'wrong' ? null : await getTeamById(team.id).catch(() => null);
   return { ...result, team: fresh };
 }
 

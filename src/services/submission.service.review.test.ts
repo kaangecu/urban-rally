@@ -44,13 +44,6 @@ describe('submitTask before and after the call', () => {
     expect(sdk.callable).not.toHaveBeenCalled();
   });
 
-  it('refuses a file of the wrong kind before uploading', async () => {
-    const clip = new File(['x'], 'clip.mp4', { type: 'video/mp4' });
-
-    await expect(submitTask({ task: task('PHOTO'), team, file: clip })).rejects.toThrow('This task needs a photo.');
-    expect(sdk.uploadImage).not.toHaveBeenCalled();
-  });
-
   it('still reports the score when the team re-read fails', async () => {
     sdk.getTeamById.mockRejectedValue(new Error('unavailable'));
 

@@ -91,10 +91,19 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
   if (task.type === 'GPS' && !location) throw new HttpsError('invalid-argument', 'Your position is needed for this task.');
 
   // The event and the answer key or upload are read in one round trip
-  const [eventSnap, keySnap, mediaExists] = await Promise.all([
+  const [eventSnap, keySnap, mediaType] = await Promise.all([
     db.doc(`events/${eventId}`).get(),
     task.type === 'QUIZ' ? db.doc(`tasks/${taskId}/private/answer`).get() : undefined,
-    mediaPath ? getStorage().bucket().file(mediaPath).exists().then(([exists]) => exists) : undefined,
+    // The upload's content type, or null when nothing is there yet
+    mediaPath
+      ? getStorage().bucket().file(mediaPath).getMetadata().then(
+          ([metadata]) => metadata.contentType ?? '',
+          (error: { code?: number }) => {
+            if (error.code === 404) return null;
+            throw error;
+          },
+        )
+      : undefined,
   ]);
 
   const now = new Date();
@@ -111,8 +120,11 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
     const key = keySnap?.data() as QuizAnswer | undefined;
     if (!key) throw new HttpsError('failed-precondition', 'This quiz has no answer set. Tell an organiser.');
     check = checkQuizAnswer(answer!, { quizType: task.quizType, ...key });
-  } else if (mediaPath && !mediaExists) {
+  } else if (mediaPath && mediaType === null) {
     throw new HttpsError('failed-precondition', 'Upload your photo or video first.');
+  } else if (mediaPath && !mediaType?.startsWith(task.type === 'VIDEO' ? 'video/' : 'image/')) {
+    // Storage accepts an image or a video at this path, so the type is checked here
+    throw new HttpsError('failed-precondition', task.type === 'VIDEO' ? 'This task needs a video.' : 'This task needs a photo.');
   }
 
   const submissionRef = db.doc(`submissions/${teamId}_${taskId}`);

@@ -63,6 +63,7 @@ export async function loadTeam(teamId: string): Promise<{ team: Team; tenant: Te
 /** Turns a joinTeam error into a message a player can act on. */
 export function joinErrorMessage(error: unknown): string {
   const { code, details } = (error ?? {}) as { code?: string; details?: { reason?: string } };
+  if (details?.reason === 'consent-outdated') return 'The terms have changed. Loading the new version of the app…';
   switch (code?.replace(/^functions\//, '')) {
     case 'not-found':
       return 'No team has this code. Check it and try again.';
@@ -79,8 +80,6 @@ export function joinErrorMessage(error: unknown): string {
           return 'This team is full. Ask your organiser for another code.';
         case 'already-on-team':
           return 'You are already on another team. Ask an organiser to move you.';
-        case 'consent-outdated':
-          return 'The terms have changed. Loading the new version of the app…';
         default:
           return 'This event is not running right now. Ask your organiser.';
       }

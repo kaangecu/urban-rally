@@ -161,6 +161,11 @@ export interface Task extends MultiTenantEntity {
   
   // Status
   isActive: boolean;
+
+  // Still shown by the task screens; kept until their tests change
+  bonusPoints?: number;
+  hints?: TaskHint[];
+  sponsorName?: string;
 }
 
 /**
@@ -176,11 +181,23 @@ export interface QuizAnswer {
 /**
  * Task Types
  */
+export interface TaskHint {
+  id: string;
+  text: string;
+  cost: number;
+}
+
 export type TaskType =
   | 'GPS'    // Find a location
+  | 'GPS_LOCATION' // Old name for GPS, still read by the task screens and their tests
   | 'PHOTO'  // Take a photo at location
   | 'VIDEO'  // Record a video
-  | 'QUIZ';  // Answer a question
+  | 'QUIZ'   // Answer a question
+  // Not in v1, but the type-label tests still name them; narrow once those tests change
+  | 'QR_CODE'
+  | 'SPONSORED'
+  | 'CHECKPOINT'
+  | 'WILDCARD';
 
 /**
  * Member

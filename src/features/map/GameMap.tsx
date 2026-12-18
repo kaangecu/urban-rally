@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, useMap, Circle } from 'react-leaflet';
 import { DivIcon, type LatLngExpression } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { LocateFixed } from 'lucide-react';
+import { useEventStore } from '../../store/eventStore';
 import { useMapStore } from '../../store/mapStore';
 import { useTrackUserLocation } from '../../hooks/useTrackUserLocation';
 import { useTaskStore } from '../../store/taskStore';
@@ -139,24 +140,28 @@ export function GameMap() {
   const tenant = useAuthStore((state) => state.tenant);
   const tasks = useTaskStore((state) => state.tasks);
   const tiles = getTileLayer(getThemeName(tenant));
+  const event = useEventStore((state) => state.event);
   // One selector per value, so the map only re-renders for what it shows
   const center = useMapStore((state) => state.center);
   const zoom = useMapStore((state) => state.zoom);
   const userLocation = useMapStore((state) => state.userLocation);
   const selectedMarkerId = useMapStore((state) => state.selectedMarkerId);
   const setCenter = useMapStore((state) => state.setCenter);
+  const setZoom = useMapStore((state) => state.setZoom);
   const setSelectedMarkerId = useMapStore((state) => state.setSelectedMarkerId);
   const setMapReady = useMapStore((state) => state.setMapReady);
   const focusOnUser = useMapStore((state) => state.focusOnUser);
 
-  // Start on the event area; the player's own position takes over once known
+  // Start on the event area (mapCenter, mapZoom); the middle of the tasks only
+  // until the event has loaded. The player's own position takes over once known.
   useEffect(() => {
     if (!center) {
-      const [lat, lng] = getInitialCenter(tasks);
+      const [lat, lng] = getInitialCenter(tasks, event?.mapCenter);
       setCenter(lat, lng);
+      if (event?.mapZoom) setZoom(event.mapZoom);
       setMapReady(true);
     }
-  }, [center, tasks, setCenter, setMapReady]);
+  }, [center, tasks, event, setCenter, setZoom, setMapReady]);
 
   if (!center) return null;
 

@@ -4,6 +4,8 @@ import type { Task } from '../types/schema';
 interface TaskState {
   // State
   tasks: Task[];
+  /** The event the tasks belong to, so the list reads them once per event */
+  tasksEventId: string | null;
   selectedTask: Task | null;
   isLoading: boolean;
   error: string | null;
@@ -18,7 +20,7 @@ interface TaskState {
   quizProgress: Record<string, { attempts: number; wrong: (string | number)[] }>;
 
   // Actions
-  setTasks: (tasks: Task[]) => void;
+  setTasks: (tasks: Task[], eventId?: string) => void;
   setSelectedTask: (task: Task | null) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
@@ -33,6 +35,7 @@ interface TaskState {
 export const useTaskStore = create<TaskState>((set) => ({
   // Initial state
   tasks: [],
+  tasksEventId: null,
   selectedTask: null,
   // True until the first load finishes, so the list never flashes its empty state
   isLoading: true,
@@ -45,9 +48,10 @@ export const useTaskStore = create<TaskState>((set) => ({
   quizProgress: {},
 
   // Actions
-  setTasks: (tasks) =>
+  setTasks: (tasks, eventId) =>
     set({
       tasks,
+      tasksEventId: eventId ?? null,
       error: null,
     }),
 
@@ -92,6 +96,7 @@ export const useTaskStore = create<TaskState>((set) => ({
   clearTasks: () =>
     set({
       tasks: [],
+      tasksEventId: null,
       selectedTask: null,
       quizProgress: {},
       notice: null,

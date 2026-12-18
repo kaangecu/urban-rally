@@ -10,8 +10,8 @@ import { createSubmission, verifyGPSLocation } from '../../services/submission.s
 import { useAuthStore } from '../../store/authStore';
 import { useTaskStore } from '../../store/taskStore';
 import { validateQuizAnswer } from '../../utils/quizValidation';
-import { formatPoints } from '../../utils/format';
 import { submissionFailed } from '../../utils/messages';
+import { formatPoints } from '../../utils/format';
 import { MapPin, CheckCircle, AlertCircle } from 'lucide-react';
 
 interface TaskSubmissionProps {

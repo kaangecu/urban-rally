@@ -1,8 +1,8 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useEventStore } from '../../store/eventStore';
 import { useTaskStore } from '../../store/taskStore';
-import { getTasksByEvent, getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
+import { getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
 import { useMapStore } from '../../store/mapStore';
 import { useTrackUserLocation } from '../../hooks/useTrackUserLocation';
 import { calculateDistance } from '../../utils/geo.utils';
@@ -12,12 +12,14 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { TaskCard } from './TaskCard';
+import { useEventTasks } from './useEventTasks';
 import { ClipboardList } from 'lucide-react';
 import type { Event } from '../../types/schema';
 
 /** Empty-list text: the start time while the event hasn't started, else a general hint */
 function emptyListText(event: Event | null): string {
-  if (!event || event.startDate.getTime() <= Date.now()) {
+  // startDate can be missing on a badly made event (event.service leaves it out)
+  if (!event || !(event.startDate instanceof Date) || event.startDate.getTime() <= Date.now()) {
     return 'Your organisers open tasks when the event starts. Check back then.';
   }
   const day = event.startDate.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -34,39 +36,12 @@ export function TaskList() {
     error, 
     filter, 
     sortBy,
-    setTasks, 
-    setLoading, 
-    setError,
     setFilter,
   } = useTaskStore();
   const userLocation = useMapStore((state) => state.userLocation);
   useTrackUserLocation();
 
-  // Read the tasks once per event. Not on every team snapshot (a new team
-  // object after each score change) or each time the list opens again.
-  const eventId = team?.eventId;
-  const tenantId = team?.tenantId;
-  const hasTenant = !!tenant;
-  useEffect(() => {
-    if (!eventId || !tenantId || !hasTenant) return;
-    const loaded = useTaskStore.getState();
-    if (loaded.tasksEventId === eventId && loaded.tasks.length > 0) return;
-
-    const loadTasks = async () => {
-      setLoading(true);
-      try {
-        const fetchedTasks = await getTasksByEvent(eventId, tenantId);
-        setTasks(fetchedTasks, eventId);
-      } catch (err) {
-        console.error('Failed to load tasks:', err);
-        setError('Failed to load tasks. Please try again.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadTasks();
-  }, [eventId, tenantId, hasTenant, setLoading, setTasks, setError]);
+  useEventTasks();
 
   // Nearest first once the player's location is known
   const effectiveSort = userLocation ? 'distance' : sortBy;

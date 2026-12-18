@@ -24,8 +24,9 @@ export const FUZZY_POINTS_MULTIPLIER = 0.95;
 const CORRECT: QuizCheck = { isCorrect: true, isFuzzyMatch: false, pointsMultiplier: 1 };
 const WRONG: QuizCheck = { isCorrect: false, isFuzzyMatch: false, pointsMultiplier: 0 };
 // A separator followed by exactly three digits groups thousands (1.000 and 1,000
-// are 1000); any other separator is the decimal point (3,5 and 1.50).
-const NUMBER = /-?\d{1,3}(?:([.,])\d{3}(?!\d))(?:\1\d{3}(?!\d))*|-?\d+(?:[.,]\d+)?/;
+// are 1000); any other separator is the decimal point (3,5 and 1.50). After
+// grouping, the other separator is the decimal point (1,000.5 and 1.000,5).
+const NUMBER = /-?\d{1,3}(?:([.,])\d{3}(?!\d))(?:\1\d{3}(?!\d))*(?:(?!\1)[.,]\d+)?|-?\d+(?:[.,]\d+)?/;
 
 export function normalizeAnswer(value: string): string {
   return value
@@ -40,7 +41,8 @@ function parseNumber(value: string | number): number | undefined {
   if (typeof value === 'number') return value;
   const match = NUMBER.exec(value);
   if (!match) return undefined;
-  return Number(match[1] ? match[0].replaceAll(match[1], '') : match[0].replace(',', '.'));
+  const digits = match[1] ? match[0].replaceAll(match[1], '') : match[0];
+  return Number(digits.replace(',', '.'));
 }
 
 function isNumeric(value: string | number): boolean {

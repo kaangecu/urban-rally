@@ -131,3 +131,19 @@ describe('Firestore converters', () => {
     expect(read).toMatchObject({ id: 'team-2', score: 0, completedTaskIds: [], memberCount: 0 });
   });
 });
+
+describe('missing timestamps', () => {
+  it('stamps a missing or pending createdAt and updatedAt with the read time, as the old services did', () => {
+    const before = Date.now();
+    const read = taskConverter.fromFirestore('task-x', { title: 'Old task', createdAt: null });
+
+    expect(read.createdAt).toBeInstanceOf(Date);
+    expect(read.createdAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(read.updatedAt).toBeInstanceOf(Date);
+  });
+
+  it('stamps a missing submittedAt on a submission', () => {
+    const read = submissionConverter.fromFirestore('s-1', { teamId: 't', taskId: 'a' });
+    expect(read.submittedAt).toBeInstanceOf(Date);
+  });
+});

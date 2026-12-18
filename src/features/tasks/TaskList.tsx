@@ -5,6 +5,7 @@ import { useTaskStore } from '../../store/taskStore';
 import { getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
 import { useMapStore } from '../../store/mapStore';
 import { useTrackUserLocation } from '../../hooks/useTrackUserLocation';
+import { useEventTasks } from '../../hooks/useEventTasks';
 import { calculateDistance } from '../../utils/geo.utils';
 import { formatPoints } from '../../utils/format';
 import { Alert } from '../../components/ui/Alert';
@@ -12,7 +13,6 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { TaskCard } from './TaskCard';
-import { useEventTasks } from './useEventTasks';
 import { ClipboardList } from 'lucide-react';
 import type { Event } from '../../types/schema';
 
@@ -41,6 +41,7 @@ export function TaskList() {
   const userLocation = useMapStore((state) => state.userLocation);
   useTrackUserLocation();
 
+  // Read once per event; App reads them too, for the map
   useEventTasks();
 
   // Nearest first once the player's location is known

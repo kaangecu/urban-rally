@@ -6,6 +6,8 @@ interface TaskState {
   tasks: Task[];
   /** The event the tasks belong to, so the list reads them once per event */
   tasksEventId: string | null;
+  /** The event whose tasks are being read, so App and the list don't both start a read */
+  readingEventId: string | null;
   selectedTask: Task | null;
   isLoading: boolean;
   error: string | null;
@@ -36,6 +38,7 @@ export const useTaskStore = create<TaskState>((set) => ({
   // Initial state
   tasks: [],
   tasksEventId: null,
+  readingEventId: null,
   selectedTask: null,
   // True until the first load finishes, so the list never flashes its empty state
   isLoading: true,
@@ -97,6 +100,7 @@ export const useTaskStore = create<TaskState>((set) => ({
     set({
       tasks: [],
       tasksEventId: null,
+      readingEventId: null,
       selectedTask: null,
       quizProgress: {},
       notice: null,

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { initializeFirebase } from './services/firebase.service'
 import { BootError } from './components/BootError'
@@ -11,7 +12,9 @@ initializeFirebase()
     console.log('🔥 Firebase ready, rendering app...')
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <App />
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
       </StrictMode>,
     )
   })

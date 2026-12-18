@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Team, Tenant } from '../types/schema';
+import { useEventStore } from './eventStore';
+import { useMapStore } from './mapStore';
 import { useTaskStore } from './taskStore';
 
 interface AuthState {
@@ -67,8 +69,11 @@ export const useAuthStore = create<AuthState>()(
         }),
 
       logout: () => {
-        // The next team on this phone starts clean: no tasks, quiz attempts or notices from this one
+        // The next team on this phone starts clean: no tasks, quiz attempts,
+        // notices, event or map position from this one
         useTaskStore.getState().clearTasks();
+        useEventStore.getState().clear();
+        useMapStore.getState().reset();
         set({
           team: null,
           tenant: null,

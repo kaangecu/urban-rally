@@ -1,12 +1,16 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Team } from '../types/schema';
+import type { Team } from '../../shared/schema';
 
 type AuthListener = (user: { uid: string } | null) => void;
 
 const auth = vi.hoisted(() => ({
   listener: null as ((user: { uid: string } | null) => void) | null,
   signOut: vi.fn(),
+  claims: {} as Record<string, unknown>,
+  loadTeam: vi.fn(),
+  leaveTeam: vi.fn(),
+  currentUser: null as { isAnonymous: boolean } | null,
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -17,10 +21,13 @@ vi.mock('firebase/auth', () => ({
     };
   },
   signOut: auth.signOut,
+  getIdTokenResult: async () => ({ claims: auth.claims }),
 }));
 
+vi.mock('../services/team.service', () => ({ loadTeam: auth.loadTeam, leaveTeam: auth.leaveTeam }));
+
 vi.mock('../services/firebase.service', () => ({
-  getFirebaseAuth: () => ({}),
+  getFirebaseAuth: () => ({ currentUser: auth.currentUser }),
 }));
 
 const { useAuthSession } = await import('./useAuthSession');
@@ -37,6 +44,41 @@ describe('useAuthSession', () => {
     localStorage.clear();
     useAuthStore.setState({ team: null, tenant: null });
     auth.signOut.mockReset().mockResolvedValue(undefined);
+    auth.claims = {};
+    auth.loadTeam.mockReset();
+    auth.leaveTeam.mockReset().mockResolvedValue(undefined);
+    auth.currentUser = null;
+  });
+
+  it('gives the seat back before an anonymous player logs out', async () => {
+    auth.currentUser = { isAnonymous: true };
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(auth.leaveTeam).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the seat when a player with an email logs out', async () => {
+    auth.currentUser = { isAnonymous: false };
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(auth.leaveTeam).not.toHaveBeenCalled();
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('still logs out when leaveTeam fails', async () => {
+    auth.currentUser = { isAnonymous: true };
+    auth.leaveTeam.mockRejectedValue(new Error('offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(auth.signOut).toHaveBeenCalledOnce();
   });
 
   it('is loading until Firebase reports the auth state', () => {
@@ -86,5 +128,39 @@ describe('useAuthSession', () => {
   it('does not persist a login flag', () => {
     useAuthStore.getState().setTeam(team);
     expect(localStorage.getItem('urban-rally-auth')).not.toContain('isAuthenticated');
+  });
+
+  it('loads the team from the teamId claim when the store is empty', async () => {
+    auth.claims = { teamId: 'team-1', tenantId: 'org' };
+    auth.loadTeam.mockResolvedValue({ team, tenant: { id: 'org' } });
+    const { result } = renderHook(() => useAuthSession());
+
+    emitAuth({ uid: 'u1' });
+
+    await vi.waitFor(() => expect(result.current.status).toBe('game'));
+    expect(auth.loadTeam).toHaveBeenCalledWith('team-1');
+    expect(useAuthStore.getState().team).toEqual(team);
+  });
+
+  it('replaces a stored team that is not the one in the claim', async () => {
+    useAuthStore.setState({ team: { ...team, id: 'old-team' } });
+    auth.claims = { teamId: 'team-1', tenantId: 'org' };
+    auth.loadTeam.mockResolvedValue({ team, tenant: { id: 'org' } });
+    renderHook(() => useAuthSession());
+
+    emitAuth({ uid: 'u1' });
+
+    await vi.waitFor(() => expect(useAuthStore.getState().team?.id).toBe('team-1'));
+  });
+
+  it('drops a stored team when the token has no teamId claim', async () => {
+    useAuthStore.setState({ team });
+    const { result } = renderHook(() => useAuthSession());
+
+    emitAuth({ uid: 'u1' });
+
+    await vi.waitFor(() => expect(result.current.status).toBe('join'));
+    expect(useAuthStore.getState().team).toBeNull();
+    expect(auth.loadTeam).not.toHaveBeenCalled();
   });
 });

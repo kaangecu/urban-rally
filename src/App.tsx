@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
-import { useAuthSession } from './hooks/useAuthSession';
+import { ANONYMOUS_LOGOUT_WARNING, logoutLosesTeam, useAuthSession } from './hooks/useAuthSession';
 import { useEventTasks } from './hooks/useEventTasks';
 import { useEventStore } from './store/eventStore';
 import { TaskDetail } from './features/tasks/TaskDetail';
@@ -56,7 +56,11 @@ function App() {
         teamName={team.teamName || team.accessCode}
         eventName={event?.name || tenant?.name || 'UrbanRally'}
         score={team.score}
-        onLogout={logout}
+        onLogout={() => {
+          // Without a saved email an anonymous player can't come back, so ask first
+          if (logoutLosesTeam() && !window.confirm(ANONYMOUS_LOGOUT_WARNING)) return;
+          void logout();
+        }}
       />
 
       {/* Main Content */}

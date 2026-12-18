@@ -38,7 +38,7 @@ export async function getTenantById(tenantId: string): Promise<Tenant | null> {
       return null;
     }
     
-    return tenantDoc.data() as Tenant;
+    return { ...tenantDoc.data(), id: tenantDoc.id } as Tenant;
   } catch (error) {
     console.error('Error fetching tenant by ID:', error);
     throw new Error('Failed to fetch organization');

@@ -120,3 +120,15 @@ describe('checkQuizAnswer: thousands separators', () => {
     expect(checkQuizAnswer(answer, { quizType: 'number', quizCorrectAnswer }).isCorrect).toBe(isCorrect);
   });
 });
+
+describe('checkQuizAnswer: grouping and decimals together (C2 review)', () => {
+  it.each([
+    // [answer, correct, isCorrect]
+    ['1,000.5', 1000.5, true],
+    ['1.000,5', 1000.5, true],
+    ['1,000.5', 1000, false],
+    ['1.000,5', 1000, false],
+  ] as const)('%j for %j: correct %s', (answer, quizCorrectAnswer, isCorrect) => {
+    expect(checkQuizAnswer(answer, { quizType: 'number', quizCorrectAnswer }).isCorrect).toBe(isCorrect);
+  });
+});

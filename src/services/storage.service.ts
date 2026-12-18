@@ -5,7 +5,6 @@ import {
   deleteObject,
 } from 'firebase/storage';
 import { getFirebaseStorage } from './firebase.service';
-import imageCompression from 'browser-image-compression';
 
 /**
  * Compress an image before upload
@@ -19,6 +18,8 @@ export async function compressImage(file: File): Promise<File> {
   };
 
   try {
+    // Loaded with the first photo, not with the app
+    const { default: imageCompression } = await import('browser-image-compression');
     const compressedFile = await imageCompression(file, options);
     return compressedFile;
   } catch (error) {

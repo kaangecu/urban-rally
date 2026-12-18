@@ -33,7 +33,7 @@ async function fillAndSubmit() {
   const [terms, privacy] = await screen.findAllByRole('checkbox');
   await user.click(terms);
   await user.click(privacy);
-  await user.click(screen.getByRole('button', { name: /start adventure/i }));
+  await user.click(screen.getByRole('button', { name: /^join$/i }));
 }
 
 describe('TeamCodeLogin', () => {

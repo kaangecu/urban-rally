@@ -63,7 +63,7 @@ export function resolveFirebaseConfig(env: Env, mode: string): WebConfig {
   }
 
   if (env.VITE_USE_EMULATOR === 'true') {
-    return { ...config, apiKey: config.apiKey ?? 'demo-key', projectId: EMULATOR_PROJECT, storageBucket: `${EMULATOR_PROJECT}.appspot.com` };
+    return { ...config, apiKey: config.apiKey || 'demo-key', projectId: EMULATOR_PROJECT, storageBucket: `${EMULATOR_PROJECT}.appspot.com` };
   }
   return config;
 }

@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Team, Tenant } from '../../shared/schema';
+import { useEventStore } from './eventStore';
+import { useMapStore } from './mapStore';
+import { useTaskStore } from './taskStore';
 
 interface AuthState {
   // State
@@ -16,6 +19,8 @@ interface AuthState {
   setError: (error: string | null) => void;
   setLoading: (loading: boolean) => void;
   logout: () => void;
+  /** Optimistic update after a saved submission; useTeamSync brings the server's numbers */
+  recordCompletion: (taskId: string, points: number) => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -48,20 +53,35 @@ export const useAuthStore = create<AuthState>()(
           isLoading: false,
         }),
 
-      setLoading: (isLoading) =>
-        set({
-          isLoading,
-          error: null,
+      // Starting a load clears the last error; finishing one must not wipe an error set by the load
+      setLoading: (isLoading) => set(isLoading ? { isLoading, error: null } : { isLoading }),
+
+      recordCompletion: (taskId, points) =>
+        set((state) => {
+          if (!state.team || state.team.completedTaskIds.includes(taskId)) return {};
+          return {
+            team: {
+              ...state.team,
+              score: state.team.score + points,
+              completedTaskIds: [...state.team.completedTaskIds, taskId],
+            },
+          };
         }),
 
-      logout: () =>
+      logout: () => {
+        // The next team on this phone starts clean: no tasks, quiz attempts,
+        // notices, event or map position from this one
+        useTaskStore.getState().clearTasks();
+        useEventStore.getState().clear();
+        useMapStore.getState().reset();
         set({
           team: null,
           tenant: null,
           isAuthenticated: false,
           error: null,
           isLoading: false,
-        }),
+        });
+      },
     }),
     {
       name: 'urban-rally-auth', // Storage key

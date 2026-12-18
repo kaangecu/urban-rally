@@ -4,7 +4,8 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, LazyMotion, m } from 'framer-motion';
+import { loadMotionFeatures } from '../../utils/motion';
 import { 
   ArrowRight, 
   ArrowLeft, 
@@ -14,7 +15,8 @@ import {
   Shield, 
   FileText,
   Sparkles,
-  Trophy
+  Trophy,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { getTeamByAccessCode, linkTeamToUser, updateTeamProfile } from '../../services/team.service';
@@ -22,6 +24,7 @@ import { getTenantById, applyTenantTheme } from '../../services/tenant.service';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { TermsOfService } from '../../components/legal/TermsOfService';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';
+import { MESSAGES } from '../../utils/messages';
 
 // Form data interface
 interface LoginFormData {
@@ -49,10 +52,10 @@ const STEPS = [
   { id: 4, title: 'Legal Consent', icon: Shield },
 ] as const;
 
-export function TeamCodeLogin() {
+export function TeamCodeLogin({ initialCode }: { initialCode?: string } = {}) {
   const [currentStep, setCurrentStep] = useState(1);
   const [formData, setFormData] = useState<LoginFormData>({
-    accessCode: '',
+    accessCode: initialCode?.toUpperCase() ?? '',
     displayName: '',
     email: '',
     acceptedTerms: false,
@@ -137,7 +140,7 @@ export function TeamCodeLogin() {
       const team = await getTeamByAccessCode(formData.accessCode);
       
       if (!team) {
-        setError('Invalid team code. Please check and try again.');
+        setError(MESSAGES.codeNotFound);
         setCurrentStep(1); // Go back to team code step
         return;
       }
@@ -197,7 +200,7 @@ export function TeamCodeLogin() {
       
     } catch (err) {
       console.error('Login error:', err);
-      setError('Something went wrong. Please try again.');
+      setError(MESSAGES.joinFailed);
     } finally {
       setIsSubmitting(false);
       setLoading(false);
@@ -205,36 +208,37 @@ export function TeamCodeLogin() {
   };
 
   return (
+    <LazyMotion features={loadMotionFeatures}>
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-blue-900 dark:to-purple-900 p-4">
       <div className="w-full max-w-2xl">
         {/* Logo/Header */}
-        <motion.div 
+        <m.div 
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-center mb-8"
         >
           <div className="inline-block mb-4">
-            <motion.div
+            <m.div
               animate={{ rotate: [0, 10, -10, 0] }}
               transition={{ duration: 2, repeat: Infinity, repeatDelay: 3 }}
             >
               <Sparkles className="w-16 h-16 text-yellow-500 mx-auto" />
-            </motion.div>
+            </m.div>
           </div>
           <h1 className="text-5xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-2">
             UrbanRally
           </h1>
           <p className="text-gray-600 dark:text-gray-300 text-lg">
-            Join the adventure in {STEPS[currentStep - 1].title.toLowerCase()}
+            {MESSAGES.joinSubtitle}
           </p>
-        </motion.div>
+        </m.div>
 
         {/* Progress Bar */}
         <div className="mb-8">
           <div className="flex justify-between items-center mb-4">
             {STEPS.map((step, index) => (
               <div key={step.id} className="flex items-center flex-1">
-                <motion.div
+                <m.div
                   className={`w-10 h-10 rounded-full flex items-center justify-center ${
                     currentStep > step.id
                       ? 'bg-green-500 text-white'
@@ -250,10 +254,10 @@ export function TeamCodeLogin() {
                   ) : (
                     <step.icon className="w-5 h-5" />
                   )}
-                </motion.div>
+                </m.div>
                 {index < STEPS.length - 1 && (
                   <div className="flex-1 h-1 mx-2 bg-gray-300 dark:bg-gray-700 relative overflow-hidden">
-                    <motion.div
+                    <m.div
                       className="absolute inset-0 bg-green-500"
                       initial={{ scaleX: 0 }}
                       animate={{ scaleX: currentStep > step.id ? 1 : 0 }}
@@ -271,7 +275,7 @@ export function TeamCodeLogin() {
         </div>
 
         {/* Form Card */}
-        <motion.div
+        <m.div
           className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-8 relative overflow-hidden"
           layout
         >
@@ -280,7 +284,7 @@ export function TeamCodeLogin() {
           
           <form onSubmit={handleSubmit} className="relative z-10">
             <AnimatePresence mode="wait">
-              <motion.div
+              <m.div
                 key={currentStep}
                 initial={{ x: 300, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
@@ -329,13 +333,13 @@ export function TeamCodeLogin() {
                         autoFocus
                       />
                       {errors.accessCode && (
-                        <motion.p
+                        <m.p
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="mt-2 text-sm text-red-600 dark:text-red-400"
                         >
                           {errors.accessCode}
-                        </motion.p>
+                        </m.p>
                       )}
                     </div>
                   </div>
@@ -382,22 +386,22 @@ export function TeamCodeLogin() {
                         autoComplete="name"
                       />
                       {errors.displayName && (
-                        <motion.p
+                        <m.p
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="mt-2 text-sm text-red-600 dark:text-red-400"
                         >
                           {errors.displayName}
-                        </motion.p>
+                        </m.p>
                       )}
                       {formData.displayName.length >= 2 && !errors.displayName && (
-                        <motion.p
+                        <m.p
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="mt-2 text-sm text-green-600 dark:text-green-400 flex items-center"
                         >
                           <Check className="w-4 h-4 mr-1" /> Looks great!
-                        </motion.p>
+                        </m.p>
                       )}
                     </div>
                   </div>
@@ -443,24 +447,24 @@ export function TeamCodeLogin() {
                         autoComplete="email"
                       />
                       {errors.email && (
-                        <motion.p
+                        <m.p
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="mt-2 text-sm text-red-600 dark:text-red-400"
                         >
                           {errors.email}
-                        </motion.p>
+                        </m.p>
                       )}
                       {formData.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email) && (
-                        <motion.p
+                        <m.p
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="mt-2 text-sm text-green-600 dark:text-green-400 flex items-center"
                         >
                           <Check className="w-4 h-4 mr-1" /> Valid email
-                        </motion.p>
+                        </m.p>
                       )}
-                      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                      <p className="mt-2 text-[13px] text-gray-500 dark:text-gray-400">
                         You can skip this step if you prefer
                       </p>
                     </div>
@@ -549,8 +553,9 @@ export function TeamCodeLogin() {
 
                       {/* GDPR Notice */}
                       <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
-                        <p className="text-xs text-green-800 dark:text-green-200">
-                          <strong>🇪🇺 GDPR Notice:</strong> Your data is processed in accordance with 
+                        <p className="text-[13px] text-green-800 dark:text-green-200">
+                          <ShieldCheck className="inline w-4 h-4 mr-1 -mt-0.5" aria-hidden="true" />
+                          <strong>GDPR Notice:</strong> Your data is processed in accordance with 
                           German and EU data protection laws. You can withdraw consent or request 
                           data deletion at any time by contacting privacy@urbanrally.app
                         </p>
@@ -558,24 +563,24 @@ export function TeamCodeLogin() {
                     </div>
                   </div>
                 )}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
 
             {/* Error Display */}
             {error && (
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="mt-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg text-sm"
               >
                 {error}
-              </motion.div>
+              </m.div>
             )}
 
             {/* Navigation Buttons */}
             <div className="flex gap-4 mt-8">
               {currentStep > 1 && (
-                <motion.button
+                <m.button
                   type="button"
                   onClick={handleBack}
                   whileHover={{ scale: 1.02 }}
@@ -584,11 +589,11 @@ export function TeamCodeLogin() {
                 >
                   <ArrowLeft className="w-5 h-5 mr-2" />
                   Back
-                </motion.button>
+                </m.button>
               )}
               
               {currentStep < STEPS.length ? (
-                <motion.button
+                <m.button
                   type="button"
                   onClick={handleNext}
                   whileHover={{ scale: 1.02 }}
@@ -597,9 +602,9 @@ export function TeamCodeLogin() {
                 >
                   Continue
                   <ArrowRight className="w-5 h-5 ml-2" />
-                </motion.button>
+                </m.button>
               ) : (
-                <motion.button
+                <m.button
                   type="submit"
                   disabled={isSubmitting || isLoading}
                   whileHover={{ scale: isSubmitting ? 1 : 1.02 }}
@@ -616,43 +621,44 @@ export function TeamCodeLogin() {
                     </>
                   ) : (
                     <>
-                      Start Adventure
+                      Join
                       <Sparkles className="w-5 h-5 ml-2" />
                     </>
                   )}
-                </motion.button>
+                </m.button>
               )}
             </div>
           </form>
-        </motion.div>
+        </m.div>
 
         {/* Help Text */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.5 }}
           className="mt-6 text-center text-sm text-gray-600 dark:text-gray-400"
         >
           <p>Need help? Contact your event organizer</p>
-        </motion.div>
+        </m.div>
       </div>
 
       {/* Legal Modals */}
       <LegalModal
         isOpen={showTerms}
         onClose={() => setShowTerms(false)}
-        title="Terms of Service"
+        title={{ en: 'Terms of Service', de: 'Nutzungsbedingungen' }}
       >
-        <TermsOfService />
+        {(lang) => <TermsOfService lang={lang} />}
       </LegalModal>
 
       <LegalModal
         isOpen={showPrivacy}
         onClose={() => setShowPrivacy(false)}
-        title="Privacy Policy"
+        title={{ en: 'Privacy Policy', de: 'Datenschutzerklärung' }}
       >
-        <PrivacyPolicy />
+        {(lang) => <PrivacyPolicy lang={lang} />}
       </LegalModal>
     </div>
+    </LazyMotion>
   );
 }

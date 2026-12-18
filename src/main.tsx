@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
+import { UpdatePrompt } from './pwa/UpdatePrompt'
 import { initializeFirebase } from './services/firebase.service'
 import { BootError } from './components/BootError'
 
@@ -15,6 +16,7 @@ initializeFirebase()
         <BrowserRouter>
           <App />
         </BrowserRouter>
+        <UpdatePrompt />
       </StrictMode>,
     )
   })

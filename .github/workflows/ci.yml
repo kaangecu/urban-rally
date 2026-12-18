@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; runs on main always finish
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     name: Lint, type-check, test, build
@@ -18,7 +23,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
+      - run: npm ci --prefix functions
       - run: npm run check
 
   rules:
@@ -30,12 +39,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # The Firestore and Storage emulators run on Java
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+      # Rules and functions tests. The emulators run on Java
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '21'
       - run: npm ci
+      - run: npm ci --prefix functions
       - run: npm run test:rules
 
   secrets:

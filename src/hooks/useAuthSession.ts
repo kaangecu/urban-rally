@@ -29,7 +29,14 @@ export function useAuthSession() {
   useEffect(() => {
     // Restores the team named in the token's teamId claim, if the store has another one
     const restoreTeam = async (user: User) => {
-      const { claims } = await getIdTokenResult(user);
+      let claims: Record<string, unknown>;
+      try {
+        ({ claims } = await getIdTokenResult(user));
+      } catch (error) {
+        // Offline with a token that needs a refresh: keep playing with the stored team
+        console.warn('[useAuthSession] Could not read the token; keeping the stored team', error);
+        return;
+      }
       const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
       // No claim means no team the rules would let this user read (an old
       // client's team, a player an organiser moved, a fresh email sign-in)

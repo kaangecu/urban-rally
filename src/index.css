@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import 'leaflet/dist/leaflet.css';
 
 /* Design system fonts, self-hosted (SIL OFL 1.1, licences in src/assets/fonts). Latin subset from Fontsource 5.3.0. */
 @font-face {
@@ -436,7 +435,22 @@ body {
 .ur-marker--selected { color: var(--ur-on-accent); }
 .ur-marker--selected .ur-marker__shape { background: var(--ur-accent); }
 .ur-marker--selected::before { content: ""; position: absolute; inset: -5px; border: 2px solid var(--ur-accent); border-radius: var(--radius-pill); box-shadow: var(--ur-glow-accent); animation: none; }
+/* Leaflet's own chrome in theme colours: no grey flash between tiles, a readable attribution */
+.leaflet-container { background: var(--ur-bg); }
+.leaflet-container .leaflet-control-attribution { background: var(--ur-glass); color: var(--ur-text-muted); }
+.leaflet-control-attribution a { color: var(--ur-accent-text); }
 .leaflet-marker-icon:focus-visible { outline: 2px solid var(--ur-focus-ring); outline-offset: 2px; border-radius: var(--radius-pill); }
 .ur-radius { stroke: var(--ur-text-muted); fill: var(--ur-text-muted); }
 .ur-me { display: block; width: 24px; height: 24px; border-radius: var(--radius-pill); background: var(--ur-focus-ring); border: 3px solid var(--ur-bg); box-shadow: 0 0 0 6px color-mix(in srgb, var(--ur-focus-ring) 25%, transparent); }
 @keyframes ur-pulse { from { transform: scale(0.8); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+
+/* Camera shutter: 72px ring on the always-dark camera bar */
+.ur-shutter { width: var(--spacing-shutter); height: var(--spacing-shutter); border-radius: var(--radius-pill); border: 4px solid var(--ur-text); background: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.ur-shutter::after { content: ""; width: 56px; height: 56px; border-radius: var(--radius-pill); background: var(--ur-text); transition: transform var(--duration-fast) ease-out; }
+.ur-shutter:active::after { transform: scale(0.92); }
+.ur-shutter:focus-visible { outline: 2px solid var(--ur-focus-ring); outline-offset: 2px; }
+.ur-shutter--video::after { background: var(--ur-danger); }
+.ur-shutter--recording { border-color: var(--ur-danger); }
+.ur-shutter--recording::after { width: 28px; height: 28px; border-radius: var(--radius-sm); }
+.ur-rec { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--ur-danger-text); font-variant-numeric: tabular-nums; }
+.ur-rec::before { content: ""; width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--ur-danger); }

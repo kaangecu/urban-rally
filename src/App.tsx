@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
-import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
-import { TaskList } from './features/tasks/TaskList';
+import { useEventTasks } from './hooks/useEventTasks';
+import { useEventStore } from './store/eventStore';
 import { TaskDetail } from './features/tasks/TaskDetail';
-import { GameMap } from './features/map/GameMap';
+import { TaskNotice } from './features/tasks/TaskNotice';
 import { AppHeader } from './components/navigation/AppHeader';
 import { BottomNav } from './components/navigation/BottomNav';
 import { OfflineBanner } from './components/ui/OfflineBanner';
@@ -12,10 +14,21 @@ import { applyTheme } from './utils/theme';
 
 function App() {
   const { isAuthenticated, team, tenant, logout } = useAuthStore();
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   
   // Real-time sync team data with Firestore
   useTeamSync();
+
+  // The event's tasks, read once for every screen (a reload on /map needs them too)
+  useEventTasks();
+
+  // The team's event (map area, start time, name), read once
+  const event = useEventStore((state) => state.event);
+  const loadEvent = useEventStore((state) => state.loadEvent);
+  useEffect(() => {
+    if (team?.eventId) void loadEvent(team.eventId);
+  }, [team?.eventId, loadEvent]);
 
   useEffect(() => {
     // Apply tenant theme if already logged in
@@ -26,9 +39,9 @@ function App() {
     }
   }, [tenant]);
 
-  // Show login screen if not authenticated
+  // Login screen (including /join/:code) when signed out
   if (!isAuthenticated || !team) {
-    return <TeamCodeLogin />;
+    return <AppRoutes />;
   }
 
   // Authenticated - show main app
@@ -36,7 +49,7 @@ function App() {
     <div className="min-h-screen relative bg-bg bg-glow-header text-text">
       <AppHeader
         teamName={team.teamName || team.accessCode}
-        eventName={tenant?.name || 'UrbanRally'}
+        eventName={event?.name || tenant?.name || 'UrbanRally'}
         score={team.score}
         onLogout={logout}
       />
@@ -44,23 +57,18 @@ function App() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 py-6 pb-32">
         <OfflineBanner />
-        {viewMode === 'list' ? (
-          <TaskList />
-        ) : (
-          <div className="h-[calc(100vh-200px)] -mx-4 -my-6">
-            <GameMap />
-          </div>
-        )}
+        <AppRoutes />
       </main>
 
       {/* Bottom Navigation */}
       <BottomNav
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        viewMode={pathname.startsWith('/map') ? 'map' : 'list'}
+        onViewModeChange={(mode) => navigate(mode === 'map' ? '/map' : '/tasks')}
       />
 
       {/* Task Detail Modal - Renders at document level with high z-index */}
       <TaskDetail />
+      <TaskNotice />
     </div>
   );
 }

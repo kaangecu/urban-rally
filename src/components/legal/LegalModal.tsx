@@ -4,7 +4,8 @@
  * Uses Framer Motion for smooth animations
  */
 
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, LazyMotion, m } from 'framer-motion';
+import { loadMotionFeatures } from '../../utils/motion';
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { defaultLegalLang, type LegalLang } from './language';
@@ -53,11 +54,12 @@ export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps
   }, [isOpen, onClose]);
 
   return (
+    <LazyMotion features={loadMotionFeatures}>
     <AnimatePresence>
       {isOpen && (
         <>
           {/* Backdrop */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -68,7 +70,7 @@ export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps
 
           {/* Modal */}
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -126,10 +128,11 @@ export function LegalModal({ isOpen, onClose, title, children }: LegalModalProps
                   {lang === 'de' ? 'Schließen' : 'Close'}
                 </button>
               </div>
-            </motion.div>
+            </m.div>
           </div>
         </>
       )}
     </AnimatePresence>
+    </LazyMotion>
   );
 }

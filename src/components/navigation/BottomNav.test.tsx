@@ -3,11 +3,11 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../types/schema';
 import { TaskCard } from '../../features/tasks/TaskCard';
-import { BottomNav } from './BottomNav';
+import { AppHeader } from './AppHeader';
 
-describe('points in the nav and on cards', () => {
-  it('shows the nav score with a thousands separator and a lowercase "pts"', () => {
-    render(<BottomNav viewMode="list" onViewModeChange={() => {}} teamScore={1250} completedTasks={3} />);
+describe('points in the header and on cards', () => {
+  it('shows the header score with a thousands separator and a lowercase "pts"', () => {
+    render(<AppHeader teamName="Night Owls" eventName="Campus Rally" score={1250} onLogout={() => {}} />);
     expect(screen.getByText('1,250')).toBeInTheDocument();
     expect(screen.getByText('pts')).not.toHaveClass('uppercase');
   });

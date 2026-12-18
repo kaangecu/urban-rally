@@ -40,19 +40,25 @@ function writeValue(value: unknown): unknown {
   return value;
 }
 
-function createConverter<T extends { id: string }>(defaults: () => Partial<T> = () => ({})): Converter<T> {
+// A stamp missing from old data, or still pending (null) in a snapshot, reads as now
+function createConverter<T extends { id: string }>(
+  defaults: () => Partial<T> = () => ({}),
+  stamps: string[] = ['createdAt', 'updatedAt'],
+): Converter<T> {
   return {
     toFirestore(model) {
       const { id: _id, ...data } = model;
       return writeValue(data) as DocData;
     },
     fromFirestore(id, data) {
-      return { ...defaults(), ...(readValue(data) as DocData), id } as T;
+      const read: DocData = { ...defaults(), ...(readValue(data) as DocData), id };
+      for (const stamp of stamps) read[stamp] ??= new Date();
+      return read as T;
     },
   };
 }
 
 export const teamConverter = createConverter<Team>(() => ({ score: 0, completedTaskIds: [], memberCount: 0 }));
 export const taskConverter = createConverter<Task>();
-export const submissionConverter = createConverter<TaskSubmission>();
+export const submissionConverter = createConverter<TaskSubmission>(undefined, ['submittedAt']);
 export const memberConverter = createConverter<Member>();

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useTaskStore } from '../../store/taskStore';
 import { useAuthStore } from '../../store/authStore';
 import { TaskSubmission } from '../submissions/TaskSubmission';
-import { formatPoints } from '../../utils/format';
 import { Camera, MapPin, PenLine, Star, Video } from 'lucide-react';
+import { formatPoints } from '../../utils/format';
 
 export function TaskDetail() {
   const { selectedTask, setSelectedTask } = useTaskStore();

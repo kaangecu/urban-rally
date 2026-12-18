@@ -7,8 +7,8 @@ import { uploadImage, uploadVideo } from '../../services/storage.service';
 import { createSubmission, verifyGPSLocation } from '../../services/submission.service';
 import { useAuthStore } from '../../store/authStore';
 import { validateQuizAnswer } from '../../utils/quizValidation';
-import { formatPoints } from '../../utils/format';
 import { submissionFailed } from '../../utils/messages';
+import { formatPoints } from '../../utils/format';
 import { MapPin, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { getTaskTypeInfo } from '../../utils/taskTypes';
 

@@ -122,4 +122,70 @@ describe('AppRoutes', () => {
     expect(screen.getByText('Task list')).toBeInTheDocument();
     expect(screen.getByTestId('path')).toHaveTextContent(/^\/tasks$/);
   });
+
+  it('sends a signed-out player to / so the next team does not land on the last team\'s task', () => {
+    renderAt('/tasks/task-a');
+    expect(screen.getByText('Join screen empty')).toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
+  });
+
+  it('leaves an unknown task id for the list once the tasks are loaded, with a notice', () => {
+    signIn();
+    renderAt('/tasks/nope');
+
+    act(() => useTaskStore.setState({ tasks: [task], tasksEventId: 'e', isLoading: false }));
+
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/tasks$/);
+    expect(useTaskStore.getState().selectedTask).toBeNull();
+    expect(useTaskStore.getState().notice).toMatch(/isn't in this event/);
+  });
+
+  it('does not open a task from a link before it unlocks', () => {
+    signIn();
+    const locked = { ...task, unlockAt: new Date(Date.now() + 3_600_000) } as Task;
+    renderAt('/tasks/task-a');
+
+    act(() => useTaskStore.setState({ tasks: [locked], tasksEventId: 'e', isLoading: false }));
+
+    expect(useTaskStore.getState().selectedTask).toBeNull();
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/tasks$/);
+    expect(useTaskStore.getState().notice).toMatch(/isn't open/);
+  });
+
+  it('opens a task from the map without leaving the map, and back returns to the map', () => {
+    signIn();
+    useTaskStore.setState({ tasks: [task] });
+    renderAt('/map');
+
+    act(() => useTaskStore.getState().setSelectedTask(task));
+    expect(screen.getByTestId('path')).toHaveTextContent('/map/tasks/task-a');
+    expect(screen.getByText('Map')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phone back' }));
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/map$/);
+    expect(useTaskStore.getState().selectedTask).toBeNull();
+  });
+
+  it('opens the task on /map/tasks/:id over the map', () => {
+    signIn();
+    useTaskStore.setState({ tasks: [task] });
+    renderAt('/map/tasks/task-a');
+    expect(screen.getByText('Map')).toBeInTheDocument();
+    expect(useTaskStore.getState().selectedTask?.id).toBe('task-a');
+  });
+
+  it("tells a signed-in player that another team's join link was not used", () => {
+    signIn();
+    renderAt('/join/OTHER234');
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/tasks$/);
+    expect(useTaskStore.getState().notice).toMatch(/already in/);
+  });
+
+  it('opens its own join link quietly, as right after joining', () => {
+    signIn();
+    useAuthStore.setState({ team: { ...useAuthStore.getState().team!, accessCode: 'ABCD2345' } });
+    renderAt('/join/abcd2345');
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/tasks$/);
+    expect(useTaskStore.getState().notice).toBeNull();
+  });
 });

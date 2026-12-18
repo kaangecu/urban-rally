@@ -22,7 +22,7 @@ export function logoutLosesTeam(): boolean {
  */
 export function useAuthSession() {
   const team = useAuthStore((state) => state.team);
-  const clear = useAuthStore((state) => state.clear);
+  const clear = useAuthStore((state) => state.logout);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [restoring, setRestoring] = useState(false);
 
@@ -58,6 +58,7 @@ export function useAuthSession() {
         clear();
         return;
       }
+      useAuthStore.setState({ isAuthenticated: true });
       void restoreTeam(user);
     });
   }, [clear]);

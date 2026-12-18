@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '../../../shared/schema';
 import { uploadImage } from '../../services/storage.service';
-import { createSubmission } from '../../services/submission.service';
 import { useAuthStore } from '../../store/authStore';
 import { useTaskStore } from '../../store/taskStore';
 import { TaskSubmission } from './TaskSubmission';
@@ -17,14 +16,23 @@ vi.mock('./CameraCapture', () => ({
   ),
 }));
 vi.mock('../../services/storage.service', () => ({ uploadImage: vi.fn(), uploadVideo: vi.fn() }));
-vi.mock('../../services/submission.service', () => ({ createSubmission: vi.fn(), verifyGPSLocation: vi.fn() }));
+// submitTask uploads the file first, then the server scores the task
+vi.mock('../../services/submission.service', async () => {
+  const storage = await import('../../services/storage.service');
+  return {
+    verifyGPSLocation: vi.fn(),
+    submitTask: vi.fn(async ({ file, onProgress, team }: { file: File; onProgress?: (p: number) => void; team: unknown }) => {
+      await storage.uploadImage(file, 'path', onProgress);
+      return { outcome: 'completed', pointsAwarded: 80, isFuzzyMatch: false, team };
+    }),
+  };
+});
 
 const task = { id: 'gate', title: 'Gate', description: '', type: 'PHOTO', points: 80, isActive: true } as Task;
 
 describe('Upload states', () => {
   beforeEach(() => {
     vi.mocked(uploadImage).mockReset();
-    vi.mocked(createSubmission).mockReset();
     useAuthStore.setState({
       isAuthenticated: true,
       team: { id: 'team', eventId: 'e', tenantId: 'x', score: 0, completedTaskIds: [] } as never,
@@ -46,7 +54,6 @@ describe('Upload states', () => {
 
   it('keeps the photo after a failed upload and retries it with Try again', async () => {
     vi.mocked(uploadImage).mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('https://photo');
-    vi.mocked(createSubmission).mockResolvedValue(undefined as never);
     render(<TaskSubmission task={task} onSuccess={() => {}} onCancel={() => {}} />);
     await userEvent.click(screen.getByRole('button', { name: 'Capture' }));
 
@@ -61,7 +68,6 @@ describe('Upload states', () => {
   it('does not report success to a screen the player has left, however they left', async () => {
     let finishUpload: (url: string) => void = () => {};
     vi.mocked(uploadImage).mockImplementation(() => new Promise((resolve) => { finishUpload = resolve; }));
-    vi.mocked(createSubmission).mockResolvedValue(undefined as never);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const onSuccess = vi.fn();
     const { unmount } = render(<TaskSubmission task={task} onSuccess={onSuccess} onCancel={() => {}} />);
@@ -77,7 +83,6 @@ describe('Upload states', () => {
   it('marks the task as sending while its upload runs, even after the player leaves', async () => {
     let finishUpload: (url: string) => void = () => {};
     vi.mocked(uploadImage).mockImplementation(() => new Promise((resolve) => { finishUpload = resolve; }));
-    vi.mocked(createSubmission).mockResolvedValue(undefined as never);
     const { unmount } = render(<TaskSubmission task={task} onSuccess={() => {}} onCancel={() => {}} />);
     await userEvent.click(screen.getByRole('button', { name: 'Capture' }));
     expect(useTaskStore.getState().uploadingTaskId).toBe('gate');

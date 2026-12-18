@@ -5,11 +5,9 @@ import type { Task } from '../../../shared/schema';
 import { CameraCapture } from './CameraCapture';
 import { VideoCapture } from './VideoCapture';
 import { QuizInput } from './QuizInput';
-import { uploadImage, uploadVideo } from '../../services/storage.service';
-import { createSubmission, verifyGPSLocation } from '../../services/submission.service';
+import { submitTask, verifyGPSLocation, type SubmitOutcome } from '../../services/submission.service';
 import { useAuthStore } from '../../store/authStore';
 import { useTaskStore } from '../../store/taskStore';
-import { validateQuizAnswer } from '../../utils/quizValidation';
 import { submissionFailed } from '../../utils/messages';
 import { formatPoints } from '../../utils/format';
 import { MapPin, CheckCircle, AlertCircle } from 'lucide-react';
@@ -30,7 +28,7 @@ const NO_MISSES: (string | number)[] = [];
 type SubmissionState = 'idle' | 'capture' | 'uploading' | 'success' | 'error' | 'failed';
 
 export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, onSuccess, onSendFailed, onCancel }) => {
-  const { team, tenant } = useAuthStore();
+  const { team, tenant, setTeam } = useAuthStore();
   // The detail's primary button already confirmed, so capture opens at once
   const [state, setState] = useState<SubmissionState>('capture');
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +74,8 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
 
   // Get user location on mount
   useEffect(() => {
-    if (task.type === 'GPS' && navigator.geolocation) {
+    // Tasks with a place send the position along (submitTask stores it); only check-ins need it
+    if ((task.type === 'GPS' || task.coordinates) && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           setUserLocation(position);
@@ -88,7 +87,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
               task.radius || 50
             );
             
-            if (!distance.isValid) {
+            if (task.type === 'GPS' && !distance.isValid) {
               setDistanceFromTask(distance.distance);
               // Only leave capture; never interrupt an upload or a result
               setState((current) => (current === 'capture' ? 'idle' : current));
@@ -98,7 +97,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
         },
         (err) => {
           console.error('Error getting location:', err);
-          setError('Unable to get your location. Please enable location services.');
+          if (task.type === 'GPS') setError('Unable to get your location. Please enable location services.');
           setLocationChecked(true);
         },
         { enableHighAccuracy: true }
@@ -106,121 +105,51 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
     }
   }, [task]);
 
-  const handlePhotoCapture = async (file: File) => {
+  const location = userLocation
+    ? { lat: userLocation.coords.latitude, lng: userLocation.coords.longitude, accuracy: userLocation.coords.accuracy }
+    : undefined;
+
+  /** The server scored the task: show the result and put the new score in the store */
+  const showResult = (result: SubmitOutcome) => {
+    if (result.team) setTeam(result.team);
+    setState('success');
+    if (result.outcome === 'already-done') {
+      setError('✅ You have already completed this task!');
+      setTimeout(() => finish(null), 2000);
+      return;
+    }
+    setAwardedPoints(result.pointsAwarded);
+    setTimeout(() => finish(result.pointsAwarded), 1500);
+  };
+
+  const handleMediaCapture = async (kind: 'photo' | 'video', file: File) => {
     if (!team || !tenant) {
       setError('Missing authentication data');
       return;
     }
 
-    setLastFile({ kind: 'photo', file });
+    setLastFile({ kind, file });
     setUploadProgress(0);
     setState('uploading');
     setError(null);
     setUploadingTaskId(task.id);
 
     try {
-      // Upload photo
-      const path = `submissions/${tenant.id}/${team.eventId}/${team.id}/${task.id}`;
-      const photoUrl = await uploadImage(file, path, (progress) => {
-        setUploadProgress(progress);
-      });
-
-      // Create submission
-      await createSubmission(task.id, team.id, tenant.id, team.eventId, {
-        type: 'photo',
-        photoUrls: [photoUrl],
-        points: task.points,
-        submittedLocation: userLocation
-          ? {
-              lat: userLocation.coords.latitude,
-              lng: userLocation.coords.longitude,
-              accuracy: userLocation.coords.accuracy,
-            }
-          : undefined,
-      });
-
-      setState('success');
-      setTimeout(() => {
-        finish(task.points);
-      }, 1500);
+      // Uploads the file, then submitTask checks it and scores the task
+      showResult(await submitTask({ task, team, file, location, onProgress: setUploadProgress }));
     } catch (err) {
-      console.error('Error submitting photo:', err);
-      
-      // Handle duplicate submission gracefully
-      if (err instanceof Error && err.message === 'Task already completed') {
-        setError('✅ You have already completed this task!');
-        setState('success'); // Show as success since task is done
-        setTimeout(() => {
-          finish(null);
-        }, 2000);
-        return;
-      }
-      
-      setError(submissionFailed('photo'));
+      console.error(`Error submitting ${kind}:`, err);
+      // The server's message says what to do; anything else is a retry
+      const message = err instanceof Error ? err.message : '';
+      setError(message && !message.startsWith('Could not send') && !message.startsWith('Upload failed') ? message : submissionFailed(kind));
       setState('error');
       if (leftRef.current) onSendFailed?.();
     } finally {
       setUploadingTaskId(null);
     }
   };
-
-  const handleVideoCapture = async (file: File) => {
-    if (!team || !tenant) {
-      setError('Missing authentication data');
-      return;
-    }
-
-    setLastFile({ kind: 'video', file });
-    setUploadProgress(0);
-    setState('uploading');
-    setError(null);
-    setUploadingTaskId(task.id);
-
-    try {
-      // Upload video
-      const path = `submissions/${tenant.id}/${team.eventId}/${team.id}/${task.id}`;
-      const videoUrl = await uploadVideo(file, path, (progress) => {
-        setUploadProgress(progress);
-      });
-
-      // Create submission
-      await createSubmission(task.id, team.id, tenant.id, team.eventId, {
-        type: 'video',
-        videoUrl,
-        points: task.points,
-        submittedLocation: userLocation
-          ? {
-              lat: userLocation.coords.latitude,
-              lng: userLocation.coords.longitude,
-              accuracy: userLocation.coords.accuracy,
-            }
-          : undefined,
-      });
-
-      setState('success');
-      setTimeout(() => {
-        finish(task.points);
-      }, 1500);
-    } catch (err) {
-      console.error('Error submitting video:', err);
-      
-      // Handle duplicate submission gracefully
-      if (err instanceof Error && err.message === 'Task already completed') {
-        setError('✅ You have already completed this task!');
-        setState('success'); // Show as success since task is done
-        setTimeout(() => {
-          finish(null);
-        }, 2000);
-        return;
-      }
-      
-      setError(submissionFailed('video'));
-      setState('error');
-      if (leftRef.current) onSendFailed?.();
-    } finally {
-      setUploadingTaskId(null);
-    }
-  };
+  const handlePhotoCapture = (file: File) => handleMediaCapture('photo', file);
+  const handleVideoCapture = (file: File) => handleMediaCapture('video', file);
 
   const handleQuizSubmit = async (answer: string | number) => {
     if (!team || !tenant) {
@@ -228,10 +157,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
       return;
     }
 
-    // Phase 1: Check attempt limits BEFORE submission
-    const currentAttempt = quizAttempts + 1;
-    
-    if (currentAttempt > maxQuizAttempts) {
+    if (quizAttempts >= maxQuizAttempts) {
       setError(`❌ Maximum attempts (${maxQuizAttempts}) reached for this quiz.`);
       setState('failed');
       return;
@@ -241,89 +167,27 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
     setError(null);
 
     try {
-      // Phase 2: Use fuzzy matching for answer validation
-      let validationResult;
-      
-      if (task.quizCorrectAnswer !== undefined) {
-        validationResult = validateQuizAnswer(answer, task.quizCorrectAnswer, {
-          caseSensitive: false, // Case-insensitive by default
-          fuzzyThreshold: 0.65, // 65% similarity - catches most single-char typos
-          allowFuzzy: true, // Enable typo forgiveness
-          fuzzyPointsMultiplier: 0.95, // Award 95% points for close matches
-        });
-      } else {
-        // If no correct answer is set, accept any answer
-        validationResult = {
-          isCorrect: true,
-          similarity: 1.0,
-          pointsMultiplier: 1.0,
-          feedback: '✅ Answer submitted',
-          isFuzzyMatch: false,
-        };
-      }
-      
-      // Phase 1 + 2: Calculate points based on attempt number AND fuzzy match
-      const pointsMultipliers = [1.0, 0.75, 0.50]; // 100%, 75%, 50% for attempts 1, 2, 3
-      const attemptMultiplier = pointsMultipliers[currentAttempt - 1] || 0.25;
-      
-      // Combine attempt multiplier with fuzzy match multiplier
-      // Award points ONLY if correct, decreasing with each attempt
-      const pointsAwarded = validationResult.isCorrect 
-        ? Math.floor(task.points * attemptMultiplier * validationResult.pointsMultiplier)
-        : 0; // Zero points for wrong answers
-      
-      // If answer is wrong, increment attempts and show feedback
-      if (!validationResult.isCorrect) {
+      // The server checks the answer (submitTask) and decides the points
+      const result = await submitTask({ task, team, answer: String(answer), location });
+
+      if (result.outcome === 'wrong') {
         recordQuizMiss(task.id, answer);
-        const attemptsRemaining = maxQuizAttempts - currentAttempt;
-        
-        setState(attemptsRemaining > 0 ? 'capture' : 'failed');
+        setState(quizAttempts + 1 < maxQuizAttempts ? 'capture' : 'failed');
         return;
       }
-      
-      // Correct answer - create submission
-      await createSubmission(task.id, team.id, tenant.id, team.eventId, {
-        type: 'text',
-        textResponse: String(answer),
-        points: pointsAwarded,
-        submittedLocation: userLocation
-          ? {
-              lat: userLocation.coords.latitude,
-              lng: userLocation.coords.longitude,
-              accuracy: userLocation.coords.accuracy,
-            }
-          : undefined,
-      });
 
-      setAwardedPoints(pointsAwarded);
-      setState('success');
-      
-      // Show success message with points info (including fuzzy match indicator)
-      if (validationResult.isFuzzyMatch) {
-        setError(`${validationResult.feedback} ${formatPoints(pointsAwarded, { signed: true })} (typo forgiven)`);
-      } else if (currentAttempt === 1) {
-        setError(`✅ Correct! Perfect score: ${formatPoints(pointsAwarded, { signed: true })}`);
-      } else {
-        setError(`✅ Correct! ${formatPoints(pointsAwarded, { signed: true })} (${currentAttempt} attempts)`);
+      showResult(result);
+      if (result.outcome === 'completed') {
+        setError(
+          result.isFuzzyMatch
+            ? `✅ Correct! ${formatPoints(result.pointsAwarded, { signed: true })} (typo forgiven)`
+            : `✅ Correct! ${formatPoints(result.pointsAwarded, { signed: true })}`
+        );
       }
-      
-      setTimeout(() => {
-        finish(pointsAwarded);
-      }, 1500);
     } catch (err) {
       console.error('Error submitting quiz:', err);
-      
-      // Handle duplicate submission gracefully
-      if (err instanceof Error && err.message === 'Task already completed') {
-        setError('✅ You have already completed this task!');
-        setState('success'); // Show as success since task is done
-        setTimeout(() => {
-          finish(null);
-        }, 2000);
-        return;
-      }
-      
-      setError(submissionFailed('answer'));
+      const message = err instanceof Error ? err.message : '';
+      setError(message && !message.startsWith('Could not send') ? message : submissionFailed('answer'));
       setState('error');
     }
   };

@@ -1,19 +1,10 @@
-import {
-  collection,
-  doc,
-  setDoc,
-  getDoc,
-  getDocs,
-  query,
-  where,
-  updateDoc,
-  increment,
-  arrayUnion,
-  serverTimestamp,
-} from 'firebase/firestore';
-import { getFirebaseFirestore } from './firebase.service';
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { getFirebaseFirestore, getFirebaseFunctions } from './firebase.service';
+import { uploadImage, uploadVideo } from './storage.service';
+import { getTeamById } from './team.service';
 import { calculateDistance } from '../utils/geo.utils';
-import type { TaskSubmission, GeoLocation } from '../../shared/schema';
+import type { GeoLocation, Task, TaskSubmission, Team } from '../../shared/schema';
 import { submissionConverter } from '../../shared/converters';
 
 /**
@@ -32,96 +23,78 @@ export function verifyGPSLocation(
   };
 }
 
-/**
- * Create a new task submission
- */
-export async function createSubmission(
-  taskId: string,
-  teamId: string,
-  tenantId: string,
-  eventId: string,
-  data: {
-    type: 'photo' | 'video' | 'gps' | 'text';
-    photoUrls?: string[];
-    videoUrl?: string;
-    textResponse?: string;
-    submittedLocation?: {
-      lat: number;
-      lng: number;
-      accuracy: number;
-    };
-    points: number;
-  }
-): Promise<string> {
-  try {
-    const db = getFirebaseFirestore();
-    const submissionId = `sub-${teamId}-${taskId}-${Date.now()}`;
-    const submissionRef = doc(db, 'submissions', submissionId);
-
-    const submission: Omit<TaskSubmission, 'id'> & { id?: string } = {
-      id: submissionId,
-      taskId,
-      teamId,
-      tenantId,
-      eventId,
-      ...(data.photoUrls && { photoUrls: data.photoUrls }),
-      ...(data.videoUrl && { videoUrl: data.videoUrl }),
-      ...(data.textResponse && { textResponse: data.textResponse }),
-      ...(data.submittedLocation && { submittedLocation: data.submittedLocation }),
-      status: 'approved', // Auto-approve for now, can add manual review later
-      pointsAwarded: data.points,
-      submittedAt: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-
-    await setDoc(submissionRef, submission);
-
-    // Update team score and completed tasks
-    await updateTeamScore(teamId, taskId, data.points);
-
-    return submissionId;
-  } catch (error) {
-    console.error('Error creating submission:', error);
-    // The screen shows "already done" for this one instead of asking for a retry
-    if (error instanceof Error && error.message === 'Task already completed') throw error;
-    throw new Error('Failed to create submission', { cause: error });
-  }
+export interface SubmittedLocation {
+  lat: number;
+  lng: number;
+  accuracy: number;
 }
 
+export interface SubmitInput {
+  task: Task;
+  team: Team;
+  /** Photo or video; uploaded to the team's path before submitTask checks it */
+  file?: File;
+  answer?: string;
+  location?: SubmittedLocation;
+  onProgress?: (progress: number) => void;
+}
+
+export interface SubmitOutcome {
+  outcome: 'completed' | 'already-done' | 'wrong';
+  pointsAwarded: number;
+  isFuzzyMatch: boolean;
+  /** The team re-read after a completed task, so the header shows the new score */
+  team: Team | null;
+}
+
+// storage.rules: videos under 50 MB
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
+// Server messages for these codes are written for players (functions/src/submitTask.ts)
+const SHOWN_CODES = ['invalid-argument', 'failed-precondition', 'not-found', 'permission-denied', 'unauthenticated'];
+
 /**
- * Update team score and mark task as completed
+ * Uploads the photo or video, if any, then asks submitTask to score the
+ * task. The client never writes submissions or scores itself.
  */
-async function updateTeamScore(
-  teamId: string,
-  taskId: string,
-  points: number
-): Promise<void> {
-  try {
-    const db = getFirebaseFirestore();
-    const teamRef = doc(db, 'teams', teamId);
-
-    // Check if task is already completed
-    const teamDoc = await getDoc(teamRef);
-    if (!teamDoc.exists()) {
-      throw new Error('Team not found');
+export async function submitTask({ task, team, file, answer, location, onProgress }: SubmitInput): Promise<SubmitOutcome> {
+  // A finished task's file is already in Storage, which is write-once
+  if (file && !team.completedTaskIds.includes(task.id)) {
+    // Same path as storage.rules and submitTask
+    const path = `submissions/${team.tenantId}/${team.eventId}/${team.id}/${task.id}`;
+    const isVideo = task.type === 'VIDEO';
+    // The storage rule's size limit, checked first, so a refused upload only
+    // means "already uploaded" below. Photos are compressed below 5 MB, and a
+    // wrong file type passes the rule and submitTask names it.
+    if (isVideo && file.size >= MAX_VIDEO_BYTES) {
+      throw new Error('This video is too long. Record a shorter one (under 50 MB).');
     }
-
-    const team = teamDoc.data();
-    if (team.completedTaskIds?.includes(taskId)) {
-      throw new Error('Task already completed');
+    const upload = isVideo ? uploadVideo : uploadImage;
+    try {
+      await upload(file, path, onProgress);
+    } catch (error) {
+      // Denied because an earlier attempt already uploaded it: submitTask checks the file
+      if ((error as { code?: string }).code !== 'storage/unauthorized') {
+        console.error('Upload failed:', error);
+        throw new Error('Upload failed. Check your connection and try again.');
+      }
     }
-
-    // Update team document
-    await updateDoc(teamRef, {
-      score: increment(points),
-      completedTaskIds: arrayUnion(taskId),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    console.error('Error updating team score:', error);
-    throw error;
   }
+
+  const call = httpsCallable<object, Omit<SubmitOutcome, 'team'>>(getFirebaseFunctions(), 'submitTask');
+  let result: Omit<SubmitOutcome, 'team'>;
+  try {
+    result = (await call({ taskId: task.id, ...(answer !== undefined && { answer }), ...(location && { location }) })).data;
+  } catch (error) {
+    const code = String((error as { code?: string }).code ?? '').replace('functions/', '');
+    if (SHOWN_CODES.includes(code)) throw new Error((error as Error).message);
+    console.error('submitTask failed:', error);
+    throw new Error('Could not send. Try again.');
+  }
+
+  // The task is scored either way; if this read fails, useTeamSync brings the new score
+  const fresh = result.outcome === 'wrong' ? null : await getTeamById(team.id).catch(() => null);
+  return { ...result, team: fresh };
 }
 
 /**

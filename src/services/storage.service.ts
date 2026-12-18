@@ -61,7 +61,8 @@ export async function uploadImage(
         },
         (error) => {
           console.error('Upload error:', error);
-          reject(new Error('Failed to upload image'));
+          // Keep the Storage code: a write-once denial means the file is already there
+          reject(Object.assign(new Error('Failed to upload image'), { code: (error as { code?: string }).code }));
         },
         async () => {
           // Upload completed successfully
@@ -109,7 +110,8 @@ export async function uploadVideo(
         },
         (error) => {
           console.error('Upload error:', error);
-          reject(new Error('Failed to upload video'));
+          // Keep the Storage code: a write-once denial means the file is already there
+          reject(Object.assign(new Error('Failed to upload video'), { code: (error as { code?: string }).code }));
         },
         async () => {
           // Upload completed successfully

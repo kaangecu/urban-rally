@@ -7,10 +7,10 @@ import { useAuthStore } from '../../store/authStore';
 import { useTaskStore } from '../../store/taskStore';
 import { QuizInput } from './QuizInput';
 import { TaskSubmission } from './TaskSubmission';
-import { createSubmission } from '../../services/submission.service';
+import { submitTask } from '../../services/submission.service';
 
 vi.mock('../../services/storage.service', () => ({ uploadImage: vi.fn(), uploadVideo: vi.fn() }));
-vi.mock('../../services/submission.service', () => ({ createSubmission: vi.fn(), verifyGPSLocation: vi.fn() }));
+vi.mock('../../services/submission.service', () => ({ submitTask: vi.fn(), verifyGPSLocation: vi.fn() }));
 
 const RIVERS = ['Spree', 'Rhine', 'Elbe', 'Main'];
 
@@ -50,6 +50,11 @@ describe('Quiz attempts', () => {
       tenant: { id: 'x', name: 'Rally' } as never,
     });
     useTaskStore.setState({ quizProgress: {} });
+    // The server checks answers now: anything but Spree is wrong
+    vi.mocked(submitTask).mockImplementation(async ({ answer, team }) =>
+      answer === 'Spree'
+        ? { outcome: 'completed', pointsAwarded: 45, isFuzzyMatch: false, team }
+        : { outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false, team });
   });
 
   async function answer(option: string) {
@@ -122,7 +127,6 @@ describe('Quiz attempts', () => {
   });
 
   it('shows the points actually awarded on the success screen', async () => {
-    vi.mocked(createSubmission).mockResolvedValue(undefined as never);
     const onSent = vi.fn();
     render(<TaskSubmission task={quiz} onSent={onSent} onSuccess={() => {}} onCancel={() => {}} />);
     await answer('Rhine');

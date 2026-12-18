@@ -35,8 +35,16 @@ let storage: FirebaseStorage;
  */
 export const initializeFirebase = async (): Promise<void> => {
   try {
-    // Initialize Firebase App
-    app = initializeApp(firebaseConfig);
+    const useEmulator = import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true';
+
+    // The emulators run as a demo- project (npm run emulators), which can
+    // never reach a real Firebase service. Auth needs some API key, so a
+    // fresh clone without .env still starts
+    app = initializeApp(
+      useEmulator
+        ? { ...firebaseConfig, apiKey: firebaseConfig.apiKey || 'demo-key', projectId: 'demo-urban-rally', storageBucket: 'demo-urban-rally.appspot.com' }
+        : firebaseConfig
+    );
     
     // Initialize Auth with local persistence
     auth = getAuth(app);
@@ -48,7 +56,7 @@ export const initializeFirebase = async (): Promise<void> => {
     storage = getStorage(app);
 
     // Connect to the local emulators in development (npm run emulators)
-    if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true') {
+    if (useEmulator) {
       connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
       connectFirestoreEmulator(db, 'localhost', 8080);
       connectStorageEmulator(storage, 'localhost', 9199);

@@ -105,3 +105,18 @@ describe('checkQuizAnswer: multiple choice', () => {
     expect(checkQuizAnswer('Berln', cities).isCorrect).toBe(false);
   });
 });
+
+describe('checkQuizAnswer: thousands separators', () => {
+  it.each([
+    // [answer, correct, isCorrect]
+    ['1.000', 1000, true],
+    ['1,000', 1000, true],
+    ['1.500 m', 1500, true],
+    ['12.345.678', 12345678, true],
+    ['1,5', 1.5, true],
+    ['1.50', 1.5, true],
+    ['1.000', 1, false],
+  ] as const)('%j for %j: correct %s', (answer, quizCorrectAnswer, isCorrect) => {
+    expect(checkQuizAnswer(answer, { quizType: 'number', quizCorrectAnswer }).isCorrect).toBe(isCorrect);
+  });
+});

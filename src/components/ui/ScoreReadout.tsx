@@ -47,7 +47,7 @@ export function ScoreReadout({ score }: { score: number }) {
         {shown.toLocaleString('en-US')}
         {delta !== null && <span className="ml-2 text-sm text-progress-text">+{delta.toLocaleString('en-US')} pts</span>}
       </span>
-      <span className="font-display text-label font-semibold uppercase text-text-muted">pts</span>
+      <span className="font-display text-sm font-semibold text-text-muted">pts</span>
     </div>
   );
 }

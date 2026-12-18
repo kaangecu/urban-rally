@@ -3,6 +3,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useTaskStore } from '../../store/taskStore';
 import { getTasksByEvent, getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
 import { TaskCard } from './TaskCard';
+import { ClipboardList } from 'lucide-react';
 
 export function TaskList() {
   const { team, tenant } = useAuthStore();
@@ -95,8 +96,8 @@ export function TaskList() {
               <p className="text-sm text-gray-600">Progress</p>
             </div>
             <div className="text-center">
-              <p className="text-3xl font-bold text-orange-600">{stats.earnedPoints}/{stats.totalPoints}</p>
-              <p className="text-sm text-gray-600">Points</p>
+              <p className="text-3xl font-bold text-orange-600">{stats.earnedPoints.toLocaleString('en-US')}/{stats.totalPoints.toLocaleString('en-US')}</p>
+              <p className="text-sm text-gray-600">pts</p>
             </div>
           </div>
         )}
@@ -143,7 +144,7 @@ export function TaskList() {
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             className="px-4 py-2 border border-gray-300 rounded-lg bg-white font-medium text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           >
-            <option value="points">Sort by Points</option>
+            <option value="points">Sort by points</option>
             <option value="difficulty">Sort by Difficulty</option>
             <option value="distance">Sort by Distance</option>
           </select>
@@ -169,7 +170,7 @@ export function TaskList() {
       {/* Empty State */}
       {!isLoading && !error && filteredAndSortedTasks.length === 0 && (
         <div className="text-center py-12 bg-white rounded-lg shadow-md">
-          <p className="text-6xl mb-4">📝</p>
+          <ClipboardList className="w-16 h-16 mx-auto mb-4 text-gray-400" aria-hidden="true" />
           <h3 className="text-xl font-semibold text-gray-900 mb-2">
             {filter === 'completed' ? 'No completed tasks yet' : 'No tasks available'}
           </h3>

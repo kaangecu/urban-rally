@@ -36,6 +36,7 @@
     "test:watch": "vitest --watch",
     "test:rules": "npm run build --prefix functions && firebase emulators:exec --only auth,functions,firestore,storage --project demo-urban-rally \"vitest run --config vitest.rules.config.ts\"",
     "test:e2e": "playwright test",
+    "test:e2e:ci": "npm run build --prefix functions && firebase emulators:exec --only auth,functions,firestore,storage --project demo-urban-rally \"npm run seed:emulator && playwright test\"",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {

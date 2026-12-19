@@ -16,7 +16,7 @@ vi.mock('./services/task.service', async (importOriginal) => ({
   getTasksByEvent: vi.fn(),
 }));
 vi.mock('./services/event.service', () => ({ getEventById: vi.fn().mockResolvedValue(null) }));
-vi.mock('./services/firebase.service', () => ({ getFirebaseFirestore: vi.fn(() => ({})) }));
+vi.mock('./services/firebase.service', () => ({ getFirebaseFirestore: vi.fn(() => ({})), getFirebaseAuth: vi.fn(() => ({ currentUser: null })) }));
 // Signed in as far as Firebase is concerned (A1: the app follows Firebase's auth state)
 vi.mock('./hooks/useAuthSession', () => ({ useAuthSession: () => ({ status: 'game', logout: vi.fn() }) }));
 vi.mock('firebase/firestore', async (importOriginal) => ({

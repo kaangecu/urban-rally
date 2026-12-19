@@ -41,7 +41,8 @@ function parseRequest(data: unknown): JoinTeamRequest {
   }
   // Consent only counts for the current texts, so an old app can't record consent to outdated ones
   if (consentVersion.trim() !== CONSENT_VERSION) {
-    throw new HttpsError('invalid-argument', 'The terms have changed. Reload the app and accept them again.');
+    // The reason tells the app to load its newest version (I4)
+    throw new HttpsError('invalid-argument', 'The terms have changed. Reload the app and accept them again.', { reason: 'consent-outdated' });
   }
   return { code: code.trim().toUpperCase(), displayName: displayName.trim(), consentVersion: consentVersion.trim() };
 }

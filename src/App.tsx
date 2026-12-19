@@ -4,6 +4,8 @@ import { AppRoutes } from './AppRoutes';
 import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
 import { useEmailLinkSignIn } from './hooks/useEmailLinkSignIn';
+import { ConsentUpdate } from './features/auth/ConsentUpdate';
+import { useConsentVersion } from './hooks/useConsentVersion';
 import { sendEmailLink } from './services/emailLink';
 import { ANONYMOUS_LOGOUT_WARNING, logoutLosesTeam, useAuthSession } from './hooks/useAuthSession';
 import { useEventTasks } from './hooks/useEventTasks';
@@ -17,13 +19,14 @@ import { applyTheme } from './utils/theme';
 
 function App() {
   const { team, tenant } = useAuthStore();
-  const { status, logout } = useAuthSession();
+  const { status, logout, recheckTeam } = useAuthSession();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   
   // Real-time sync team data with Firestore
   useTeamSync();
   useEmailLinkSignIn();
+  const consentVersion = useConsentVersion(status === 'join' ? undefined : team?.id, recheckTeam);
 
   // Minimal email offer until Screens v2 #38 designs the real one
   const saveProgress = async () => {
@@ -72,6 +75,8 @@ function App() {
   // Authenticated - show main app
   return (
     <div className="min-h-screen relative bg-bg bg-glow-header text-text">
+      <ConsentUpdate acceptedVersion={consentVersion} />
+
       <AppHeader
         teamName={team.teamName || team.accessCode}
         eventName={event?.name || tenant?.name || 'UrbanRally'}

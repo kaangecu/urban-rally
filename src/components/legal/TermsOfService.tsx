@@ -6,6 +6,7 @@
 import type { LegalLang } from './language';
 import { formatLegalDate } from './language';
 import { LegalSections, type LegalSection } from './LegalSections';
+import { CONSENT_VERSION } from '../../../shared/legal';
 
 const TEXT: Record<LegalLang, { title: string; updated: string; sections: LegalSection[]; important: [string, string] }> = {
   en: {
@@ -172,6 +173,8 @@ export function TermsOfService({ lang }: { lang: LegalLang }) {
 
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
         {t.updated}: {formatLegalDate(lang)}
+        <br />
+        Version: {CONSENT_VERSION}
       </p>
 
       <LegalSections sections={t.sections} />

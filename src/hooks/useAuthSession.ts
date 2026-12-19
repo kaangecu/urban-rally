@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getFirebaseAuth } from '../services/firebase.service';
 import { forgetEmailForLink } from '../services/emailLink';
@@ -27,40 +27,45 @@ export function useAuthSession() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [restoring, setRestoring] = useState(false);
 
-  useEffect(() => {
-    // Restores the team named in the token's teamId claim, if the store has another one
-    const restoreTeam = async (user: User) => {
-      let claims: Record<string, unknown>;
-      try {
-        ({ claims } = await getIdTokenResult(user));
-      } catch (error) {
-        // Offline with a token that needs a refresh: keep playing with the stored team
-        console.warn('[useAuthSession] Could not read the token; keeping the stored team', error);
-        return;
-      }
-      const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
-      // No claim means no team the rules would let this user read (an old
-      // client's team, a player an organiser moved, a fresh email sign-in)
-      if (!claimedTeamId) {
-        if (useAuthStore.getState().team) clear();
-        return;
-      }
-      if ( useAuthStore.getState().team?.id !== claimedTeamId) {
-        setRestoring(true);
-        try {
-          const loaded = await loadTeam(claimedTeamId);
-          useAuthStore.getState().setTenant(loaded.tenant);
-          useAuthStore.getState().setTeam(loaded.team);
-        } catch (error) {
-          console.error('[useAuthSession] Could not load the team from the claim', error);
-          clear();
-        } finally {
-          setRestoring(false);
-        }
-      }
-    };
+  const userRef = useRef<User | null>(null);
 
+  // Restores the team named in the token's teamId claim, if the store has another one
+  const restoreTeam = useCallback(async (user: User, forceRefresh = false) => {
+    let claims: Record<string, unknown>;
+    try {
+      ({ claims } = await getIdTokenResult(user, forceRefresh));
+    } catch (error) {
+      // A recheck must know the answer, so it handles the failure itself
+      if (forceRefresh) throw error;
+      // Offline with a token that needs a refresh: keep playing with the stored team
+      console.warn('[useAuthSession] Could not read the token; keeping the stored team', error);
+      return;
+    }
+    const claimedTeamId = typeof claims.teamId === 'string' ? claims.teamId : null;
+    // No claim means no team the rules would let this user read (an old
+    // client's team, a player an organiser moved, a fresh email sign-in)
+    if (!claimedTeamId) {
+      if (forceRefresh || useAuthStore.getState().team) clear();
+      return;
+    }
+    if (useAuthStore.getState().team?.id !== claimedTeamId) {
+      setRestoring(true);
+      try {
+        const loaded = await loadTeam(claimedTeamId);
+        useAuthStore.getState().setTenant(loaded.tenant);
+        useAuthStore.getState().setTeam(loaded.team);
+      } catch (error) {
+        console.error('[useAuthSession] Could not load the team from the claim', error);
+        clear();
+      } finally {
+        setRestoring(false);
+      }
+    }
+  }, [clear]);
+
+  useEffect(() => {
     return onAuthStateChanged(getFirebaseAuth(), (user) => {
+      userRef.current = user;
       setSignedIn(!!user);
       if (!user) {
         clear();
@@ -69,7 +74,22 @@ export function useAuthSession() {
       useAuthStore.setState({ isAuthenticated: true });
       void restoreTeam(user);
     });
-  }, [clear]);
+  }, [clear, restoreTeam]);
+
+  /**
+   * The member record is gone: refresh the token and follow the claim to the
+   * team an organiser moved the player to, or go back to join if there is
+   * none. The account stays signed in, so joinTeam keeps the same uid.
+   */
+  const recheckTeam = useCallback(async () => {
+    const user = userRef.current;
+    if (!user) return;
+    try {
+      await restoreTeam(user, true);
+    } catch {
+      clear();
+    }
+  }, [clear, restoreTeam]);
 
   const logout = async () => {
     // An anonymous account can't sign in again, so give its seat back first
@@ -84,5 +104,5 @@ export function useAuthSession() {
   let status: AuthStatus = 'loading';
   if (signedIn !== null && !restoring) status = signedIn && team ? 'game' : 'join';
 
-  return { status, logout };
+  return { status, logout, recheckTeam };
 }

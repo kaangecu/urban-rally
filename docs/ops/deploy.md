@@ -80,3 +80,37 @@ git tag v1.0.0 && git push origin v1.0.0
 ```
 
 Then approve the waiting job under Actions.
+
+## PR previews (H3, #94)
+
+`.github/workflows/preview.yml` deploys each pull request's app to a staging hosting channel `pr-<number>` that expires after 7 days, and keeps one comment on the PR with the link.
+
+A pull request's workflow runs the PR's own code (its lockfile, its `npx firebase`, even an edited `preview.yml`), so previews get their own provider and service account with **only** `roles/firebasehosting.admin` on staging. The worst a bad PR can do is replace staging's hosting content; staging data, rules and functions stay out of reach, and production is a different project. Set it up once on staging, after the deploy setup above:
+
+```sh
+PROJECT=urban-rally-539bd
+NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+REPO=kaangecu/urban-rally
+
+# A pool of its own: a token from this provider must never match the deploy
+# account's binding, which trusts every token of the "github" pool
+gcloud iam workload-identity-pools create github-preview --project "$PROJECT" --location global
+gcloud iam workload-identity-pools providers create-oidc github --project "$PROJECT" --location global \
+  --workload-identity-pool github-preview --issuer-uri https://token.actions.githubusercontent.com \
+  --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository" \
+  --attribute-condition "assertion.repository=='$REPO' && assertion.environment=='preview'"
+
+gcloud iam service-accounts create github-preview --project "$PROJECT" --display-name "GitHub PR previews"
+PREVIEW_SA="github-preview@$PROJECT.iam.gserviceaccount.com"
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$PREVIEW_SA" \
+  --role roles/firebasehosting.admin --condition None
+gcloud iam service-accounts add-iam-policy-binding "$PREVIEW_SA" --project "$PROJECT" --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github-preview/attribute.repository/$REPO"
+
+echo "WIF_PREVIEW_PROVIDER=projects/$NUMBER/locations/global/workloadIdentityPools/github-preview/providers/github"
+echo "WIF_PREVIEW_SERVICE_ACCOUNT=$PREVIEW_SA"
+```
+
+Then create a GitHub environment **`preview`** (no reviewers, no branch limit) with the variables `WIF_PREVIEW_PROVIDER`, `WIF_PREVIEW_SERVICE_ACCOUNT` and staging's six `VITE_FIREBASE_*` values. Previews have their own pool because a service account's `principalSet` binding trusts every provider in its pool: in the deploy pool, a preview token could otherwise act as the deploy account.
+
+A preview runs against staging's data, rules and functions: a PR that changes rules or functions shows the new app on the old backend until it merges. Anonymous join works on the preview domain. Email-link sign-in needs the domain under Authentication > Settings > Authorised domains; preview domains change per PR, so test email links on staging itself.

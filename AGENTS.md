@@ -23,6 +23,7 @@ Mobile-first scavenger-hunt PWA for student organisations: teams join with an ac
 - `src/components/`, `src/hooks/`, `src/utils/`, `src/types/`: shared code
 - `firestore.rules`, `storage.rules`: security rules (human-reviewed only)
 - `scripts/`: one-off data and setup scripts
+- `docs/ROADMAP.md`: what is done, in review and next. Read it before planning; update its rows in the PR that changes them
 
 ## UI work
 

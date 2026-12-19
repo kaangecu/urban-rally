@@ -9,6 +9,8 @@ import type { Event, QuizAnswer, Task, Team, Tenant } from '../../shared/schema'
 
 export const TENANT_ID = 'demo-org';
 export const EVENT_ID = 'demo-rally';
+/** A second, smaller event in another city, so the smoke E2E can check that a second team sees only its own */
+export const SECOND_EVENT_ID = 'harbour-rally';
 
 type TaskSeed = Pick<Task, 'title' | 'description' | 'type' | 'points'> & Partial<Task> & { answer?: QuizAnswer };
 
@@ -70,9 +72,10 @@ export function buildSeed(now: Date) {
   });
 
   const codes = new Set<string>();
-  while (codes.size < teamNames.length) codes.add(generateJoinCode());
+  while (codes.size < teamNames.length + 1) codes.add(generateJoinCode());
+  const [secondCode, ...firstCodes] = [...codes];
 
-  const teams: Team[] = [...codes].map((accessCode, index) => ({
+  const teams: Team[] = firstCodes.map((accessCode, index) => ({
     ...stamps,
     id: `team-${index + 1}`,
     eventId: EVENT_ID,
@@ -84,5 +87,32 @@ export function buildSeed(now: Date) {
     isActive: true,
   }));
 
-  return { tenant, event, tasks, answers, teams };
+  const secondEvent: Event = {
+    ...event,
+    id: SECOND_EVENT_ID,
+    name: 'Harbour Rally',
+    mapCenter: { lat: 53.5413, lng: 9.9841 },
+  };
+  const secondTasks: Task[] = [
+    { title: 'Elbphilharmonie', coordinates: { lat: 53.5413, lng: 9.9841 } },
+    { title: 'Speicherstadt', coordinates: { lat: 53.5445, lng: 9.9937 } },
+  ].map((seed, index) => ({
+    ...stamps,
+    ...seed,
+    id: `harbour-${index + 1}`,
+    eventId: SECOND_EVENT_ID,
+    type: 'GPS',
+    description: 'Get within 50 m.',
+    points: 10,
+    radius: 50,
+    requiresPhoto: false,
+    requiresVideo: false,
+    requiresText: false,
+    order: index + 1,
+    isActive: true,
+    unlockAt: event.startDate,
+  }));
+  const secondTeam: Team = { ...teams[0], id: 'harbour-team-1', eventId: SECOND_EVENT_ID, accessCode: secondCode, teamName: 'Harbour Hawks' };
+
+  return { tenant, event, tasks, answers, teams, secondEvent, secondTasks, secondTeam };
 }

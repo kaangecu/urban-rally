@@ -6,6 +6,10 @@ import App from './App.tsx'
 import { UpdatePrompt } from './pwa/UpdatePrompt'
 import { initializeFirebase } from './services/firebase.service'
 import { BootError } from './components/BootError'
+import { initMonitoring } from './services/monitoring'
+
+// First, so errors during start-up are reported too (H5)
+initMonitoring()
 
 // Initialize Firebase before rendering app
 initializeFirebase()

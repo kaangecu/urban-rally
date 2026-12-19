@@ -39,6 +39,7 @@ ui-debug.log
 
 # Claude Code
 .claude/settings.local.json
+CLAUDE.local.md
 .claude/worktrees/
 
 # Smoke E2E

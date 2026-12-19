@@ -128,10 +128,19 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
   const submissionRef = db.doc(`submissions/${teamId}_${taskId}`);
   const triesRef = db.doc(`quizAttempts/${teamId}_${taskId}`);
   return db.runTransaction(async (tx): Promise<SubmitTaskResult> => {
-    const [existing, tries] = await Promise.all([
+    const [joined, existing, tries] = await Promise.all([
+      tx.get(db.doc(`joinAttempts/${uid}`)),
       tx.get(submissionRef),
       task.type === 'QUIZ' ? tx.get(triesRef) : undefined,
     ]);
+    // The teamId claim lives until the token refreshes (up to an hour). After
+    // moveMember the one-team record points elsewhere, so a token from before
+    // the move can't score for the old team. No record means an account
+    // made outside joinTeam (seed data), which keeps its claim.
+    const joinedTeamId = joined.get('teamId') as string | undefined;
+    if (joinedTeamId && joinedTeamId !== teamId) {
+      throw new HttpsError('permission-denied', 'You were moved to another team. Reopen the app to continue.');
+    }
     if (existing.exists) {
       return { outcome: 'already-done', pointsAwarded: existing.get('pointsAwarded') ?? 0, isFuzzyMatch: false };
     }

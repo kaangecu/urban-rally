@@ -1,0 +1,12 @@
+# The owner approves every change to security rules, server code, CI and the
+# agents' context. The ruleset requires code-owner review on main.
+/firestore.rules     @kaangecu
+/storage.rules       @kaangecu
+/functions/          @kaangecu
+/.github/            @kaangecu
+/.claude/            @kaangecu
+/AGENTS.md           @kaangecu
+/CLAUDE.md           @kaangecu
+/CONTRIBUTING.md     @kaangecu
+/docs/decisions.md   @kaangecu
+/docs/specs/         @kaangecu

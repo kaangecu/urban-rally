@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "emulators": "npm run build --prefix functions && firebase emulators:start --only auth,functions,firestore,storage --project demo-urban-rally",
     "seed:emulator": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 tsx scripts/seed-emulator.ts",
+    "grant-staff": "tsx scripts/grant-staff.ts",
     "type-check": "tsc -b",
     "check": "npm run lint && npm run type-check && npm run test:run && npm run build && npm run build --prefix functions",
     "setup-test-data": "tsx scripts/setup-test-data.ts",

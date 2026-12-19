@@ -27,6 +27,7 @@ To play locally without a real project, set `VITE_USE_EMULATOR=true` in `.env`, 
 | `npm run dev` | Start the dev server |
 | `npm run check` | Lint, type-check, tests and production build. CI runs the same command |
 | `npm run test:rules` | Rules and Cloud Functions tests against the emulators |
+| `npm run test:e2e:ci` | Smoke E2E tests on seeded emulators |
 | `npm run emulators` | Start the Auth, Functions, Firestore and Storage emulators |
 | `npm run seed:emulator` | Reset the emulators to one playable game and print the join links |
 

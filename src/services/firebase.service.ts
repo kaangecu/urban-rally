@@ -22,7 +22,7 @@ import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import type { Functions } from 'firebase/functions';
 import type { FirebaseStorage } from 'firebase/storage';
-import { firebaseConfig } from '../config/app.config';
+import { resolveFirebaseConfig } from '../config/environment';
 
 // Firebase instances
 let app: FirebaseApp;
@@ -39,14 +39,9 @@ export const initializeFirebase = async (): Promise<void> => {
   try {
     const useEmulator = import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true';
 
-    // The emulators run as a demo- project (npm run emulators), which can
-    // never reach a real Firebase service. Auth needs some API key, so a
-    // fresh clone without .env still starts
-    app = initializeApp(
-      useEmulator
-        ? { ...firebaseConfig, apiKey: firebaseConfig.apiKey || 'demo-key', projectId: 'demo-urban-rally', storageBucket: 'demo-urban-rally.appspot.com' }
-        : firebaseConfig
-    );
+    // Staging and production builds carry their own project; the emulators
+    // run as a demo- project that can never reach a real service (H1)
+    app = initializeApp(resolveFirebaseConfig(import.meta.env, useEmulator ? 'development' : import.meta.env.MODE));
     
     // Signed in across reloads: getAuth keeps the session in IndexedDB (or
     // localStorage) by default, and picks up a session saved in either

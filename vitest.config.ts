@@ -45,6 +45,8 @@ export default defineConfig({
       'src/__tests__/examples/**', // Exclude example/template tests
       'tests/rules/**', // Needs the emulator: npm run test:rules
       'functions/**', // Same
+      'e2e/**', // Playwright: npm run test:e2e:ci
+      'dist-e2e/**',
     ],
     testTimeout: 10000,
     hookTimeout: 10000,

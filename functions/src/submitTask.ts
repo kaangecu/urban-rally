@@ -3,6 +3,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { submissionConverter } from '../../shared/converters';
 import { checkQuizAnswer, type QuizCheck } from '../../shared/quizValidation';
+import { leaderboardEntry } from './leaderboard';
 import { rushMinInstances } from './options';
 import type { QuizAnswer, Task, TaskSubmission } from '../../shared/schema';
 
@@ -109,6 +110,7 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
   const event = eventSnap.data();
   const opens = [toDate(event?.startDate), toDate(task.unlockAt)];
   const closes = [toDate(event?.endDate), toDate(task.expiresAt)];
+  if (event?.isPaused) throw new HttpsError('failed-precondition', 'The event is paused. Wait for the organisers.');
   if (!event?.isActive || opens.some((date) => date && now < date) || closes.some((date) => date && now > date)) {
     throw new HttpsError('failed-precondition', 'This task is not open right now.');
   }
@@ -153,6 +155,9 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
       tx.set(triesRef, { tenantId, eventId, teamId, taskId, wrong: wrongSoFar + 1, updatedAt: now });
       return { outcome: 'wrong', pointsAwarded: 0, isFuzzyMatch: false, attemptsLeft: MAX_QUIZ_TRIES - wrongSoFar - 1 };
     }
+    // Read in the transaction, so a freeze (F6) can't land between check and write
+    const frozen = (await tx.get(db.doc(`events/${eventId}`))).get('leaderboardFrozen') === true;
+    const current = (await tx.get(teamSnap.ref)).data() ?? {};
 
     const pointsAwarded = Math.floor(task.points * check.pointsMultiplier);
     const submission: TaskSubmission = {
@@ -177,16 +182,12 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
       completedTaskIds: FieldValue.arrayUnion(taskId),
       updatedAt: now,
     });
-    tx.set(
-      db.doc(`leaderboard/${eventId}/entries/${teamId}`),
-      {
-        teamName: team.teamName ?? '',
-        score: FieldValue.increment(pointsAwarded),
-        tasksCompleted: FieldValue.increment(1),
-        lastUpdated: now,
-      },
-      { merge: true },
-    );
+    // A frozen board stays as it was; unfreezing rebuilds it from the teams
+    if (!frozen) {
+      const completedTaskIds = [...new Set([...(current.completedTaskIds ?? []), taskId])];
+      const after = { ...current, score: (current.score ?? 0) + pointsAwarded, completedTaskIds };
+      tx.set(db.doc(`leaderboard/${eventId}/entries/${teamId}`), leaderboardEntry(after, now));
+    }
     return { outcome: 'completed', pointsAwarded, isFuzzyMatch: check.isFuzzyMatch };
   });
 });

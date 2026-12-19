@@ -52,6 +52,8 @@ export interface Event extends MultiTenantEntity {
   isActive: boolean;
   maxTeams?: number;
   maxTeamSize?: number; // Players per team, default 6 (joinTeam)
+  isPaused?: boolean; // submitTask refuses while paused (F6)
+  leaderboardFrozen?: boolean; // Set only by setEventState (F6)
   
   // Map Configuration
   mapCenter: {

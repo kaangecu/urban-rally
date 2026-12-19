@@ -60,7 +60,9 @@ service cloud.firestore {
     match /events/{eventId} {
       allow read: if true;
       allow create: if staffCreates();
-      allow update: if staffUpdates();
+      // Freezing goes through setEventState (F6), which rebuilds the board
+      allow update: if staffUpdates()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['leaderboardFrozen']);
       allow delete: if isStaff(resource.data.tenantId);
     }
 

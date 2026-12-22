@@ -19,6 +19,7 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
     [/--no-verify\b/, "skipping git hooks"],
     [/\bgh\b[^\n]*\b(pr merge|secret|ruleset)\b/, "merging PRs, secrets and rulesets"],
     [/\bgh api\b[^\n]*\/merge\b/, "merging PRs"],
+    [/\bgh\b[^\n]*(\bpr review\b[^\n]*(--approve|-a\b)|\/reviews\b[^\n]*APPROVE)/, "approving PRs"],
     [/(^|[\s\x27"\/=<])\.env(\.(?!example\b)[\w.]+)?(?![\w.])/, "reading .env files"],
   ];
   for (const [re, what] of rules) {

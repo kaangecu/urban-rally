@@ -7,6 +7,7 @@ initializeApp();
 setGlobalOptions({ region: 'europe-west3', maxInstances: 10 });
 
 export { addEmail } from './addEmail';
+export { acceptConsent } from './acceptConsent';
 export { joinTeam } from './joinTeam';
 export { leaveTeam } from './leaveTeam';
 export { ping } from './ping';

@@ -6,6 +6,7 @@
 import type { LegalLang } from './language';
 import { formatLegalDate } from './language';
 import { LegalSections, type LegalSection } from './LegalSections';
+import { CONSENT_VERSION } from '../../../shared/legal';
 
 interface PolicyText {
   title: string;
@@ -316,7 +317,7 @@ export function PrivacyPolicy({ lang }: { lang: LegalLang }) {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
         {t.updated}: {formatLegalDate(lang)}
         <br />
-        Version: 1.0
+        Version: {CONSENT_VERSION}
       </p>
 
       <div className="p-4 bg-gray-100 dark:bg-gray-800 border-l-4 border-blue-500 mb-6">

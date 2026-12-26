@@ -11,6 +11,12 @@
  *     with the VITE_FIREBASE_* values of staging in the environment and
  *     APPCHECK_DEBUG_TOKEN (a debug token registered in App Check).
  *
+ * Before a staging run: every phone signs up a new anonymous account, so 50
+ * teams x 4 phones make 200 sign-ups from this machine in the first 12
+ * minutes. Firebase Auth limits sign-ups per IP (Authentication > Settings >
+ * Sign-up quota, 100 an hour by default): raise it for the rehearsal window,
+ * or use fewer phones per team. A refused sign-up counts as an error.
+ *
  * codes.txt: one join code per line, for example from createTeams (F4).
  * --players-per-team (default 4): one phone submits, the others join the
  * same team and keep the app's live team and leaderboard listeners open, so
@@ -33,10 +39,10 @@ import { createInterface } from 'node:readline/promises';
 import { deleteApp, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import { CustomProvider, initializeAppCheck } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, getIdToken, getIdTokenResult, signInAnonymously } from 'firebase/auth';
-import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, onSnapshot, query, Timestamp, where, type Firestore, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { connectStorageEmulator, getStorage, ref, uploadBytes } from 'firebase/storage';
-import { DEFAULT_PRICES, estimateCost, missedTargets, summarise, type Sample } from './lib/rehearsalStats';
+import { DEFAULT_PRICES, estimateCost, isFullRun, isOpen, missedTargets, summarise, type Sample } from './lib/rehearsalStats';
 
 const EMULATOR = process.env.REHEARSAL_EMULATOR === 'true';
 const MEDIA_BYTES = 150 * 1024; // a compressed phone photo (appConfig.maxImageSize is 200 KB)
@@ -66,6 +72,14 @@ const config: FirebaseOptions = EMULATOR
 const samples: Sample[] = [];
 const usage = { invocations: 0, reads: 0, writes: 0, uploadedGb: 0 };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// The app reads the task list again on a reload; a team here does so this often
+const TASK_REFRESH_MS = 10 * 60_000;
+
+/** A failure outside timed() (sign-in, token, a read, a listener) still counts as an error. */
+function failed(name: string, error: unknown) {
+  samples.push({ name, ms: 0, ok: false });
+  if (samples.filter((sample) => !sample.ok).length <= 5) console.warn(`⚠️  ${name}: ${(error as Error).message}`);
+}
 
 async function timed<T>(name: string, run: () => Promise<T>): Promise<T | undefined> {
   const start = performance.now();
@@ -136,12 +150,38 @@ async function watchTeam(index: number, player: number, code: string, endAt: num
   if (!joined) return deleteApp(app);
   const { teamId, eventId } = joined.data as { teamId: string; eventId: string };
   await getIdToken(auth.currentUser!, true);
-  const stopTeam = onSnapshot(doc(db, 'teams', teamId), () => { usage.reads += 1; });
-  const stopBoard = onSnapshot(collection(db, 'leaderboard', eventId, 'entries'), (snap) => { usage.reads += snap.docChanges().length; });
+  const stopTeam = onSnapshot(doc(db, 'teams', teamId), () => { usage.reads += 1; }, (error) => failed('team listener', error));
+  const stopBoard = onSnapshot(
+    collection(db, 'leaderboard', eventId, 'entries'),
+    (snap) => { usage.reads += snap.docChanges().length; },
+    (error) => failed('leaderboard listener', error),
+  );
   await sleep(Math.max(0, endAt - Date.now()));
   stopTeam();
   stopBoard();
   await deleteApp(app);
+}
+
+/**
+ * Same query as the app (getTasksByEvent): the rules only return unlocked
+ * tasks of this event, so the query says so. A minute's margin covers a
+ * clock that runs a little fast; a permission-denied gets one retry with
+ * 15 minutes, as in the app.
+ */
+async function unlockedTasks(db: Firestore, tenantId: string, eventId: string): Promise<QueryDocumentSnapshot[]> {
+  const unlockedBy = (marginMs: number) => query(
+    collection(db, 'tasks'),
+    where('tenantId', '==', tenantId),
+    where('eventId', '==', eventId),
+    where('isActive', '==', true),
+    where('unlockAt', '<=', Timestamp.fromMillis(Date.now() - marginMs)),
+  );
+  try {
+    return (await getDocs(unlockedBy(60_000))).docs;
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'permission-denied') throw error;
+    return (await getDocs(unlockedBy(15 * 60_000))).docs;
+  }
 }
 
 async function playTeam(index: number, code: string, endAt: number) {
@@ -161,24 +201,40 @@ async function playTeam(index: number, code: string, endAt: number) {
   const teamId = claims.teamId as string;
   const team = await getDoc(doc(db, 'teams', teamId));
   const eventId = team.get('eventId') as string;
-  // Same query as the app: the rules only return unlocked tasks of this event
-  const tasks = (await getDocs(query(
-    collection(db, 'tasks'),
-    where('tenantId', '==', claims.tenantId),
-    where('eventId', '==', eventId),
-    where('isActive', '==', true),
-    where('unlockAt', '<=', Timestamp.fromMillis(Date.now() - 60_000)),
-  ))).docs;
-  usage.reads += 1 + tasks.length;
-
   const answers = new Map<string, string>();
-  for (const task of tasks) if (task.get('type') === 'QUIZ') answers.set(task.id, await quizAnswer(task.id));
+  const played = new Set<string>();
+  let tasks: QueryDocumentSnapshot[] = [];
+  let event: Parameters<typeof isOpen>[0];
+  let refreshedAt = 0;
 
-  // Spread this team's tasks over the rest of the run, in a random order
-  const gap = Math.max(0, (endAt - Date.now()) / Math.max(1, tasks.length));
-  for (const task of tasks.sort(() => Math.random() - 0.5)) {
+  while (Date.now() < endAt) {
+    // Read the unlocked tasks and the event again now and then, as the app
+    // does on a reload, so tasks that unlock during the run are played too
+    if (Date.now() - refreshedAt > TASK_REFRESH_MS || tasks.every((task) => played.has(task.id))) {
+      tasks = await unlockedTasks(db, claims.tenantId as string, eventId);
+      event = (await getDoc(doc(db, 'events', eventId))).data() as Parameters<typeof isOpen>[0];
+      usage.reads += 1 + tasks.length;
+      refreshedAt = Date.now();
+      for (const task of tasks) {
+        if (task.get('type') === 'QUIZ' && !answers.has(task.id)) answers.set(task.id, await quizAnswer(task.id));
+      }
+    }
+    const left = tasks.filter((task) => !played.has(task.id));
+    if (!left.length) {
+      // Nothing to play until the next read of the task list
+      await sleep(Math.min(TASK_REFRESH_MS, Math.max(0, endAt - Date.now())));
+      refreshedAt = 0;
+      continue;
+    }
+    // Spread this team's tasks over the rest of the run, in a random order
+    const gap = Math.max(0, (endAt - Date.now()) / left.length);
     await sleep(gap * (0.5 + Math.random()));
     if (Date.now() > endAt) break;
+    const task = left[Math.floor(Math.random() * left.length)];
+    played.add(task.id);
+    // An expired task or a paused or ended event is the schedule, not a fault: skip it
+    if (!isOpen(event, task.data(), new Date())) continue;
+
     const { type, coordinates } = task.data() as { type: string; coordinates?: { lat: number; lng: number } };
     if (type === 'PHOTO' || type === 'VIDEO') {
       const path = `submissions/${claims.tenantId}/${eventId}/${teamId}/${task.id}`;
@@ -197,7 +253,7 @@ async function playTeam(index: number, code: string, endAt: number) {
     );
     // The app re-reads the team and shows the leaderboard
     const board = await timed('leaderboard', () => getDocs(collection(db, 'leaderboard', eventId, 'entries')));
-    await getDoc(doc(db, 'teams', teamId));
+    await timed('team read', () => getDoc(doc(db, 'teams', teamId)));
     usage.invocations++;
     usage.reads += 6 + (board?.size ?? 0);
     usage.writes += 3;
@@ -226,7 +282,8 @@ async function main() {
         playTeam(index, code, endAt),
         ...Array.from({ length: playersPerTeam - 1 }, (_, player) => watchTeam(index, player + 2, code, endAt)),
       ];
-      await Promise.all(phones.map((phone) => phone.catch((error) => console.warn(`⚠️  team ${index + 1}: ${(error as Error).message}`))));
+      // A phone that fails outside timed() (sign-in, token, a read) is an error too
+      await Promise.all(phones.map((phone) => phone.catch((error) => failed(`team ${index + 1}`, error))));
     }),
   );
 
@@ -235,9 +292,11 @@ async function main() {
   console.table(report);
   console.log('Estimated usage:', { ...usage, uploadedGb: Number(usage.uploadedGb.toFixed(3)) });
   const cost = estimateCost(usage, DEFAULT_PRICES);
-  console.log(`Estimated cost: $${cost.toFixed(4)} (list prices, without compute time; check the billing report)`);
+  console.log(`Estimated cost: $${cost.toFixed(4)} (list prices for calls, reads, writes and storage; compute time, including warm instances from RUSH_MIN_INSTANCES, is not included: check the billing report)`);
   // The cost target is for a full run: 50 teams for 120 minutes
-  const missed = missedTargets(report, cost);
+  const fullRun = isFullRun(teamCount, minutes);
+  if (!fullRun) console.log('Cost not judged: the $1 target needs a run of at least 50 teams for 120 minutes.');
+  const missed = missedTargets(report, fullRun ? cost : 0);
   console.log(missed.length ? `\nMissed targets:\n- ${missed.join('\n- ')}` : '\nAll targets met');
   process.exit(missed.length ? 1 : 0);
 }

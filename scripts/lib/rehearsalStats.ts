@@ -92,3 +92,27 @@ export function missedTargets(report: Record<string, CallStats>, costUsd: number
   if (costUsd > targets.costUsd) missed.push(`cost $${costUsd.toFixed(2)} (target under $${targets.costUsd})`);
   return missed;
 }
+
+/** Whether a run is big enough for the cost target to mean anything. */
+export function isFullRun(teamCount: number, minutes: number): boolean {
+  return teamCount >= 50 && minutes >= 120;
+}
+
+type When = Date | { toDate(): Date } | undefined;
+const asDate = (value: When) => (value && 'toDate' in value ? value.toDate() : value);
+
+/**
+ * Whether submitTask would take this task now: the same rule as
+ * closedReason in functions/src/eventWindow.ts, so a rehearsal doesn't count
+ * the event's own schedule as errors.
+ */
+export function isOpen(
+  event: { isActive?: boolean; isPaused?: boolean; startDate?: When; endDate?: When } | undefined,
+  task: { unlockAt?: When; expiresAt?: When },
+  now: Date,
+): boolean {
+  if (!event?.isActive || event.isPaused) return false;
+  const opens = [asDate(event.startDate), asDate(task.unlockAt)];
+  const closes = [asDate(event.endDate), asDate(task.expiresAt)];
+  return !opens.some((date) => date && now < date) && !closes.some((date) => date && now > date);
+}

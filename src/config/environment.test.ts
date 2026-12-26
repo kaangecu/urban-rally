@@ -50,4 +50,20 @@ describe('resolveFirebaseConfig', () => {
     expect(buildNeedsFirebaseConfig('production', { VITE_FIREBASE_PROJECT_ID: PROJECTS.production })).toBe(true);
     expect(buildNeedsFirebaseConfig('production', {})).toBe(false);
   });
+
+  it('a plain local build with the staging project in .env is not checked (#125 review)', () => {
+    expect(buildNeedsFirebaseConfig('production', webConfig(PROJECTS.staging))).toBe(false);
+  });
+
+  it('refuses a deploy build whose auth domain or bucket belongs to another project (#125 review)', () => {
+    const prod = webConfig(PROJECTS.production);
+    const staging = webConfig(PROJECTS.staging);
+    expect(() => resolveFirebaseConfig({ ...prod, VITE_FIREBASE_AUTH_DOMAIN: staging.VITE_FIREBASE_AUTH_DOMAIN }, 'production')).toThrow(/VITE_FIREBASE_AUTH_DOMAIN/);
+    expect(() => resolveFirebaseConfig({ ...prod, VITE_FIREBASE_STORAGE_BUCKET: staging.VITE_FIREBASE_STORAGE_BUCKET }, 'production')).toThrow(/VITE_FIREBASE_STORAGE_BUCKET/);
+  });
+
+  it('accepts the newer firebasestorage.app bucket name', () => {
+    const env = { ...webConfig(PROJECTS.production), VITE_FIREBASE_STORAGE_BUCKET: `${PROJECTS.production}.firebasestorage.app` };
+    expect(resolveFirebaseConfig(env, 'production').storageBucket).toBe(`${PROJECTS.production}.firebasestorage.app`);
+  });
 });

@@ -17,7 +17,7 @@ Add new entries at the top, with the next number. Link the issues an entry chang
 | 20 | 2026-12-26 | No written agreement between the owner and the second developer. | accepted | |
 | 19 | 2026-12-26 | No trial period: the developer starts at full limits (two sessions per person, PRs under ~300 lines) as soon as PR #152 merges and the invite is sent. | accepted | |
 | 18 | 2026-12-26 | The developer uses their own Claude Pro plan; no Team plan, so no managed settings. Logins and tokens are never shared between people (Anthropic's terms forbid it). | accepted | |
-| 17 | 2026-12-26 | Claude PR review keeps the owner's `CLAUDE_CODE_OAUTH_TOKEN` secret, knowing collaborators can read repo secrets. | accepted | |
+| 17 | 2026-12-26 | Claude PR review keeps the owner's `CLAUDE_CODE_OAUTH_TOKEN`, stored only as a secret of the `claude-review` GitHub environment, which needs the owner's approval for each run. Repo secrets are readable by any collaborator with Write, so the token is never a repo secret. | accepted | |
 | 16 | 2026-12-26 | The developer is a collaborator with Write and works in local Claude Code sessions only. | accepted | |
 | 15 | 2026-12-26 | Every developer issue starts with a draft PR of failing tests labelled `needs-test-review`; the owner approves before implementation. | accepted | |
 | 14 | 2026-12-26 | The first attempt at a bug belongs to whoever is driving the session. | accepted | |

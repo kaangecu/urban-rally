@@ -6,12 +6,14 @@
  */
 import type { ErrorEvent, Event } from '@sentry/react';
 
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
-const JOIN_CODE = /\/join\/[A-Za-z0-9]+/g;
+// Anything but separators on both sides, so umlauts, apostrophes and IDN domains are covered
+const EMAIL = /[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[^\s@<>"'(),;:]+/g;
+// The router matches /join/ in any case, and QR codes often use upper case
+const JOIN_CODE = /\/join\/[^/?#\s"]+/gi;
 // An email sign-in link carries a live one-time code until useEmailLinkSignIn
 // replaces the URL; continueUrl can hold a join link
 const SIGN_IN_PARAMS = /([?&](?:oobCode|apiKey|continueUrl|mode|lang)=)[^&#\s"]*/g;
-const PERSONAL_KEYS = new Set(['email', 'displayName', 'username', 'ip_address']);
+const PERSONAL_KEYS = new Set(['email', 'displayName', 'username', 'ip_address', 'accessCode']);
 
 function scrub(value: unknown): unknown {
   if (typeof value === 'string') {
@@ -47,19 +49,35 @@ export function sentrySetup(env: Record<string, string | boolean | undefined>, m
   return { dsn, environment: mode, ...(release && { release }) };
 }
 
+let sentry: Promise<typeof import('./sentryInit') | null> = Promise.resolve(null);
+
 export function initMonitoring(): void {
-  const setup = sentrySetup(import.meta.env, import.meta.env.MODE);
+  // Named values only: passing import.meta.env whole would make Vite inline
+  // every VITE_* value of the build
+  const setup = sentrySetup(
+    { VITE_SENTRY_DSN: import.meta.env.VITE_SENTRY_DSN, VITE_RELEASE: import.meta.env.VITE_RELEASE, VITE_USE_EMULATOR: import.meta.env.VITE_USE_EMULATOR },
+    import.meta.env.MODE,
+  );
   if (!setup) return;
   // Loaded only when a DSN is set, as its own chunk (precached by the service
-  // worker), so players don't download Sentry with the first screen. Errors in
-  // the moments before it loads are not reported.
-  void import('./sentryInit')
-    .then(({ init }) =>
-      init({
+  // worker), so players don't download Sentry with the first screen. Uncaught
+  // errors before it loads are not reported; caught ones go through reportError.
+  sentry = import('./sentryInit')
+    .then((module) => {
+      module.init({
         ...setup,
         beforeBreadcrumb: (crumb) => (crumb.category === 'console' ? null : crumb),
         beforeSend: (event: ErrorEvent) => scrubEvent(event),
-      }),
-    )
-    .catch((error) => console.warn('Error reporting could not load', error));
+      });
+      return module;
+    })
+    .catch((error) => {
+      console.warn('Error reporting could not load', error);
+      return null;
+    });
+}
+
+/** Reports a caught error, such as Firebase failing to start, once Sentry has loaded. */
+export async function reportError(error: unknown): Promise<void> {
+  (await sentry)?.captureException(error);
 }

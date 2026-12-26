@@ -6,9 +6,10 @@ import App from './App.tsx'
 import { UpdatePrompt } from './pwa/UpdatePrompt'
 import { initializeFirebase } from './services/firebase.service'
 import { BootError } from './components/BootError'
-import { initMonitoring } from './services/monitoring'
+import { initMonitoring, reportError } from './services/monitoring'
 
-// First, so errors during start-up are reported too (H5)
+// Before Firebase starts, so a failed start can be reported (H5). Errors while
+// the modules above load, and uncaught ones before Sentry's chunk arrives, are not.
 initMonitoring()
 
 // Initialize Firebase before rendering app
@@ -26,5 +27,6 @@ initializeFirebase()
   })
   .catch((error) => {
     console.error('Failed to initialize Firebase:', error)
+    void reportError(error)
     createRoot(document.getElementById('root')!).render(<BootError error={error} />)
   })

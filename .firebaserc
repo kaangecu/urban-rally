@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "urban-rally-539bd"
+    "default": "urban-rally-539bd",
+    "staging": "urban-rally-539bd",
+    "prod": "urban-rally-prod"
   }
 }

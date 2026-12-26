@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "scripts/seed-emulator.ts", "scripts/lib/emulatorGuard.ts", "scripts/lib/seedData.ts", "scripts/grant-staff.ts", "scripts/lib/staffClaims.ts"]
+  "include": ["vite.config.ts", "scripts/seed-emulator.ts", "scripts/lib/emulatorGuard.ts", "scripts/lib/seedData.ts", "scripts/grant-staff.ts", "scripts/lib/staffClaims.ts", "scripts/rehearsal.ts", "scripts/lib/rehearsalStats.ts"]
 }

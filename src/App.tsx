@@ -5,6 +5,7 @@ import { useAuthStore } from './store/authStore';
 import { useTeamSync } from './hooks/useTeamSync';
 import { useEmailLinkSignIn } from './hooks/useEmailLinkSignIn';
 import { ConsentUpdate } from './features/auth/ConsentUpdate';
+import { needsConsent } from '../shared/legal';
 import { useConsentVersion } from './hooks/useConsentVersion';
 import { sendEmailLink } from './services/emailLink';
 import { ANONYMOUS_LOGOUT_WARNING, logoutLosesTeam, useAuthSession } from './hooks/useAuthSession';
@@ -26,7 +27,9 @@ function App() {
   // Real-time sync team data with Firestore
   useTeamSync();
   useEmailLinkSignIn();
-  const consentVersion = useConsentVersion(status === 'join' ? undefined : team?.id, recheckTeam);
+  // Only once the session has settled on the claimed team, so a stale stored
+  // team can't start a second restore while the first one runs
+  const consentVersion = useConsentVersion(status === 'game' ? team?.id : undefined, recheckTeam);
 
   // Minimal email offer until Screens v2 #38 designs the real one
   const saveProgress = async () => {
@@ -72,10 +75,19 @@ function App() {
     return <AppRoutes />;
   }
 
+  // Updated terms block the game: shown in its place, so no nav, sheet or
+  // notice can cover the dialog or take its taps
+  if (consentVersion !== null && needsConsent(consentVersion)) {
+    return (
+      <div className="min-h-screen bg-bg text-text">
+        <ConsentUpdate acceptedVersion={consentVersion} />
+      </div>
+    );
+  }
+
   // Authenticated - show main app
   return (
     <div className="min-h-screen relative bg-bg bg-glow-header text-text">
-      <ConsentUpdate acceptedVersion={consentVersion} />
 
       <AppHeader
         teamName={team.teamName || team.accessCode}

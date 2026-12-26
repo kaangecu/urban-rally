@@ -53,3 +53,34 @@ describe('loadNewestApp', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 });
+
+describe('loadNewestApp without a controlling service worker (review of #124)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('reloads at once when no service worker controls the page, as after a hard reload', async () => {
+    const waiting = { postMessage: vi.fn() };
+    stubServiceWorker({ waiting, update: vi.fn() });
+    (navigator.serviceWorker as unknown as { controller: null }).controller = null;
+    const reload = vi.fn();
+
+    await loadNewestApp(reload);
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('reloads anyway when the new worker never takes over', async () => {
+    vi.useFakeTimers();
+    const waiting = { postMessage: vi.fn() };
+    stubServiceWorker({ waiting, update: vi.fn() });
+    const reload = vi.fn();
+
+    await loadNewestApp(reload);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+});

@@ -128,11 +128,21 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
   const submissionRef = db.doc(`submissions/${teamId}_${taskId}`);
   const triesRef = db.doc(`quizAttempts/${teamId}_${taskId}`);
   return db.runTransaction(async (tx): Promise<SubmitTaskResult> => {
-    const [existing, tries] = await Promise.all([
+    const [joined, existing, tries] = await Promise.all([
+      tx.get(db.doc(`joinAttempts/${uid}`)),
       tx.get(submissionRef),
       task.type === 'QUIZ' ? tx.get(triesRef) : undefined,
     ]);
-    if (existing.exists) {
+    // The teamId claim lives until the token refreshes (up to an hour). After
+    // moveMember the one-team record points elsewhere, so a token from before
+    // the move can't score for the old team. No record means an account
+    // made outside joinTeam (seed data), which keeps its claim.
+    const joinedTeamId = joined.get('teamId') as string | undefined;
+    if (joinedTeamId && joinedTeamId !== teamId) {
+      throw new HttpsError('permission-denied', 'You were moved to another team. Reopen the app to continue.');
+    }
+    // A rejected submission (F5) reopens the task, so it can be done again
+    if (existing.exists && existing.get('status') !== 'rejected') {
       return { outcome: 'already-done', pointsAwarded: existing.get('pointsAwarded') ?? 0, isFuzzyMatch: false };
     }
     const wrongSoFar = (tries?.get('wrong') as number | undefined) ?? 0;
@@ -161,7 +171,7 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
       createdAt: now,
       updatedAt: now,
     };
-    tx.create(submissionRef, submissionConverter.toFirestore(submission));
+    tx.set(submissionRef, submissionConverter.toFirestore(submission));
     tx.update(teamSnap.ref, {
       score: FieldValue.increment(pointsAwarded),
       completedTaskIds: FieldValue.arrayUnion(taskId),

@@ -30,7 +30,7 @@ const app = initializeApp({ projectId: PROJECT_ID });
 const db = getFirestore(app);
 const auth = getAuth(app);
 
-const { tenant, event, tasks, answers, teams } = buildSeed(new Date());
+const { tenant, event, tasks, answers, teams, secondEvent, secondTasks, secondTeam } = buildSeed(new Date());
 
 /** Emulator-only endpoints that delete every document and every user. */
 async function wipeEmulators() {
@@ -55,6 +55,10 @@ async function seed() {
   for (const task of tasks) batch.set(db.doc(`tasks/${task.id}`), taskConverter.toFirestore(task));
   for (const [taskId, answer] of Object.entries(answers)) batch.set(db.doc(`tasks/${taskId}/private/answer`), answer);
   for (const team of teams) batch.set(db.doc(`teams/${team.id}`), teamConverter.toFirestore(team));
+  const { id: secondEventId, ...secondEventData } = secondEvent;
+  batch.set(db.doc(`events/${secondEventId}`), secondEventData);
+  for (const task of secondTasks) batch.set(db.doc(`tasks/${task.id}`), taskConverter.toFirestore(task));
+  batch.set(db.doc(`teams/${secondTeam.id}`), teamConverter.toFirestore(secondTeam));
   await batch.commit();
 
   const organiser = await auth.createUser({ email: ORGANISER_EMAIL, emailVerified: true });
@@ -63,7 +67,7 @@ async function seed() {
   console.log(`✅ Seeded ${PROJECT_ID}: tenant ${TENANT_ID}, event ${EVENT_ID}, ${tasks.length} tasks`);
   console.log(`   Organiser (owner): ${ORGANISER_EMAIL}\n`);
   console.log('   Join links:');
-  for (const team of teams) {
+  for (const team of [...teams, secondTeam]) {
     console.log(`   ${(team.teamName ?? '').padEnd(16)} ${team.accessCode}  ${APP_URL}/join/${team.accessCode}`);
   }
 }

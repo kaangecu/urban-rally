@@ -11,6 +11,7 @@ Mobile-first scavenger-hunt PWA for student organisations: teams join with an ac
 - `npm run build`: type-check and production build
 - `npm run check`: all of the above in one go. CI runs the same command
 - `npm run test:rules`: rules and Cloud Functions tests against the emulators (needs Java)
+- `npm run test:e2e:ci`: Playwright smoke tests (`e2e/`) on freshly seeded emulators against a build of the app
 - `npm run emulators`: local Auth, Functions, Firestore and Storage. Then `VITE_USE_EMULATOR=true npm run dev` points the app at them
 - `npm run seed:emulator`: reset the emulators to one playable game (refuses anything but the emulators)
 

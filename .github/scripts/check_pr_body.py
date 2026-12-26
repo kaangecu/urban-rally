@@ -22,7 +22,10 @@ def sections(body: str) -> dict[str, list[str]]:
     for raw in body.splitlines():
         line = raw.strip()
         heading = re.match(r"^##\s+(.+?)\s*$", line)
-        if heading:
+        if line == "---":
+            # A rule ends the template: what follows (like the attribution footer) belongs to no section
+            current = None
+        elif heading:
             current = heading.group(1)
             found[current] = []
         elif current and line:

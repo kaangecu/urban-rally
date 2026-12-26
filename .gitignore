@@ -40,3 +40,8 @@ ui-debug.log
 # Claude Code
 .claude/settings.local.json
 .claude/worktrees/
+
+# Smoke E2E
+dist-e2e
+playwright-report
+test-results

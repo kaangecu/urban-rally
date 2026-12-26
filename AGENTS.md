@@ -71,6 +71,7 @@ For each change:
 6. Open a small PR (under about 300 lines) with a clear title, filling in `.github/pull_request_template.md`. The `PR gate` check fails on empty sections.
 
 - Bugs: the person you are working with makes the first attempt at any bug. Explain what you see and where to look; fix it only when they ask.
+- Before a session ends, run `/handoff` so the issue carries what changed, what is left and what was learned.
 - Before a merge, run `/code-review`. Add `/security-review` for rules, auth or upload changes. Report findings; don't chase every one.
 - Parallel work goes in a separate worktree (`claude --worktree <name>`), at most two sessions at once per person.
 - Features run in local Claude Code sessions, where this repo's hooks and permission rules apply. Cloud sessions only take chores: CI, dependencies, docs, config.
@@ -80,6 +81,18 @@ For each change:
 - PRs merge into `main` only, bottom of a stack first. Merged branches are deleted, so GitHub moves the next PR to `main`.
 - A review finding gets a commit that fixes it or a linked issue, then its thread is resolved. Never reply "in the next push". Don't mark a PR ready while a thread is open; `main` refuses the merge anyway.
 - When the same mistake happens twice, propose one line here in a PR. The owner approves every change to this file.
+
+## Known traps
+
+- The emulators, seed and app in emulator mode use project `demo-urban-rally`. Never pass the real project ID.
+- In cloud sessions, start the emulators with `HTTPS_PROXY`, `https_proxy` and `GLOBAL_AGENT_HTTPS_PROXY` unset, or the Storage emulator can't reach Firestore.
+- After switching branches, run `npm ci` and `npm ci --prefix functions`; a stale `node_modules` fails type-check.
+- Required check names (for example "Security rules tests") are listed in `.github/rulesets/main.json`. Renaming a CI job blocks every merge.
+- The `PR gate` check fails on any PR whose base isn't `main`, and stacked PRs must be retargeted to `main` before they merge.
+- There is no "Update branch" button: merge `main` into the branch.
+- Test files import `@testing-library/jest-dom/vitest` themselves; the matchers aren't global.
+- Decide on `npm run check` by its exit code, not by grepping its output.
+- Write large files with the editor tool; a long heredoc can be blocked.
 
 ## Review
 

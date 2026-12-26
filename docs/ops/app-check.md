@@ -10,13 +10,15 @@ App Check makes Firebase refuse requests that don't come from the real app, usin
 
 ## What only you can do, per project
 
-1. Google Cloud console > Security > **reCAPTCHA**: create a **website** key, type score-based, with the app's domains (for staging also `localhost` and `*.web.app` for previews).
+1. Google Cloud console > Security > **reCAPTCHA**: create a **website** key, type score-based, with only the app's own domains: `<project>.web.app`, `<project>.firebaseapp.com` and any custom domain. Don't add `localhost` or `web.app`: a domain on the key covers all its subdomains, so any Firebase Hosting site or laptop could then get tokens for this project. Local dev uses a debug token (step 4); PR previews get none (see below).
 2. Firebase console > **App Check** > Apps: register the web app with **reCAPTCHA Enterprise** and that site key.
-3. Add the site key as GitHub environment variable **`VITE_RECAPTCHA_SITE_KEY`** (H2) and in your local `.env.staging` / `.env.production`.
-4. For local `npm run dev` against staging: App Check > Apps > Manage debug tokens, add one, and put it in `.env` as `VITE_APPCHECK_DEBUG_TOKEN`. Never use a debug token in a deployed build (the app only reads it in dev).
-5. After a week, look at App Check > **Metrics** for Firestore and Storage. When almost all requests are verified, press **Enforce** for each, and set `ENFORCE_APP_CHECK=true` in `functions/.env.urban-rally-prod`.
+3. Add the site key as GitHub environment variable **`VITE_RECAPTCHA_SITE_KEY`** in the `staging` and `production` environments (H2) and in your local `.env.staging` / `.env.production`.
+4. For local `npm run dev` against staging: App Check > Apps > Manage debug tokens, add one, and put it in **`.env.development.local`** as `VITE_APPCHECK_DEBUG_TOKEN`. Vite loads that file only for the dev server, never for `build:staging` or `build:prod`; `.env` is loaded in every mode, so the token doesn't go there. The app reads it only in dev, and a build drops it (`src/services/firebase.service.ts`).
+5. Turn enforcement on **one release after** the app that sends tokens. Installed phones keep the old app until the player taps Update, and the old app sends no token, so enforcing in the same release refuses their calls. After a week, look at App Check > **Metrics** for Firestore, Storage and the functions. When almost all requests are verified, press **Enforce** for Firestore and Storage, and set `ENFORCE_APP_CHECK=true` in `functions/.env.urban-rally-prod`. Do this between events, never during one.
 
-Staging's callables enforce App Check from the first deploy after this PR merges. So that they can't go live before the app can send tokens, the deploy job fails while `VITE_RECAPTCHA_SITE_KEY` is missing in an environment whose project enforces it: do steps 1 to 3 for staging first.
+Staging's callables enforce App Check from the first deploy after this PR merges. Staging has no players, but a tester's phone with the app installed must tap Update once before its calls work again (whether staging should enforce at all is open in #149). So that they can't go live before the app can send tokens, the deploy job fails while `VITE_RECAPTCHA_SITE_KEY` is missing in an environment whose project enforces it: do steps 1 to 3 for staging first.
+
+**PR previews** (H3) run on `urban-rally-539bd--pr-<n>-….web.app`, which is not on the site key, so they get no App Check token. While staging enforces, a preview shows the app but its callables (join, submit) are refused: test those on staging itself or on the emulators. This trade-off is part of #149.
 
 Not done yet: replay protection (`consumeAppCheckToken` on `joinTeam`, with limited-use tokens in the client). It goes with the per-IP limit question from B1 in the plan doc.
 

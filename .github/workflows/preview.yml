@@ -35,6 +35,8 @@ jobs:
       VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
       VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
       # No App Check site key: preview domains are not on it (docs/ops/app-check.md, PR previews)
+      VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+      VITE_RELEASE: ${{ github.sha }}
     steps:
       - name: Skip until the environment is set up
         id: ready

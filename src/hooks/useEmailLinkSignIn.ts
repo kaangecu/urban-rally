@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { completeEmailLink } from '../services/emailLink';
 import { useAuthStore } from '../store/authStore';
+import { reportError } from '../services/monitoring';
 
 const MESSAGES = {
   expired: 'This sign-in link has expired or was already used. Ask for a new one from the game.',
@@ -32,6 +33,7 @@ export function useEmailLinkSignIn() {
       })
       .catch((error) => {
         console.error('[useEmailLinkSignIn]', error);
+        void reportError(error);
         useAuthStore.getState().setError('Could not sign in with this link. Please try again.');
       });
   }, []);

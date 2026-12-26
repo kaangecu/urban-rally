@@ -1,0 +1,121 @@
+# A hosting preview channel on staging for each pull request (H3, #94).
+# The preview uses staging's data, rules and functions; only the app differs.
+# It runs the PR's own code, so it gets its own Google account that can only
+# publish hosting (docs/ops/deploy.md), never the staging deploy account.
+# Skipped until the preview environment is set up.
+name: Preview
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Builds the PR with no Google or write token in reach: install scripts and
+  # the build run the PR's dependencies
+  build:
+    name: Preview build
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: preview # for the VITE_* variables only; no id-token, so no Google token
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.ready.outputs.ready }}
+    env:
+      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+      VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+    steps:
+      - name: Skip until the environment is set up
+        id: ready
+        env:
+          WIF_PREVIEW_PROVIDER: ${{ vars.WIF_PREVIEW_PROVIDER }}
+        run: echo "ready=$([ -n "$WIF_PREVIEW_PROVIDER" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.ready.outputs.ready == 'true'
+        run: npm ci && DEPLOY=true npm run build -- --mode staging
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-dist
+          path: dist
+          retention-days: 1
+
+  # Publishes the built files. Installs nothing from the PR's lockfile.
+  deploy:
+    name: Preview link
+    needs: build
+    if: needs.build.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment: preview
+    permissions:
+      contents: read
+      actions: read # download the build
+      id-token: write # Workload Identity Federation
+      pull-requests: write # the comment with the link
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            firebase.json
+            .firebaserc
+            .github/workflows/preview.yml
+          sparse-checkout-cone-mode: false
+      - name: Every action is pinned to a commit SHA
+        # The auth step gets the hosting credentials, so a movable tag like @v3 must not reach it
+        run: |
+          if grep -nE '^\s*(- )?uses: [^#]+@[^ #]+' .github/workflows/preview.yml | grep -vE '@[0-9a-f]{40}( |$)'; then
+            echo "::error::Pin the actions above to a 40-character commit SHA (docs/ops/deploy.md, PR previews)"; exit 1
+          fi
+      - name: Download the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name preview-dist --dir dist
+      - # Pin to the release's commit SHA before the first run (the step above refuses @v3)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PREVIEW_PROVIDER }}
+          service_account: ${{ vars.WIF_PREVIEW_SERVICE_ACCOUNT }}
+      - id: channel
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        # The CLI version is fixed here, not taken from the PR's lockfile
+        run: |
+          npx --yes firebase-tools@15.33.0 hosting:channel:deploy "pr-$PR" \
+            --project staging --expires 7d --non-interactive --json > channel.json
+          echo "url=$(jq -r '.result[].url' channel.json | head -1)" >> "$GITHUB_OUTPUT"
+          echo "expires=$(jq -r '.result[].expireTime' channel.json | head -1)" >> "$GITHUB_OUTPUT"
+      - # One comment per PR, updated on every push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: |
+            <!-- preview-link -->
+            Preview on staging: ${{ steps.channel.outputs.url }}
+            Built from ${{ github.event.pull_request.head.sha }}, expires ${{ steps.channel.outputs.expires }}.
+        run: |
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
+            --jq '[.[] | select(.body | startswith("<!-- preview-link -->"))][0].id // empty')
+          if [ -n "$ID" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -f body="$BODY"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$BODY"
+          fi

@@ -6,7 +6,7 @@ Built with React 19, Vite 7, TypeScript, Tailwind 4, Zustand and Leaflet, on Fir
 
 ## Status
 
-Work in progress. The Firestore and Storage security rules were locked down, so the client can no longer write team logins or scores directly. Joining with a code and scoring stay broken until that logic moves into Cloud Functions.
+Work in progress, not yet deployed. Players join a team with a code through the `joinTeam` Cloud Function, and tasks are scored on the server (`submitTask`), so the client never writes its own team or score. Organiser screens, the leaderboard and deployment are still being built.
 
 ## Getting started
 

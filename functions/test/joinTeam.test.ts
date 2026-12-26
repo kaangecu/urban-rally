@@ -190,6 +190,30 @@ describe('joinTeam', () => {
     expect(memberships.filter((snap) => snap.exists)).toHaveLength(1);
   });
 
+  it('lets a player from an earlier event join a team at a new event', async () => {
+    const stamps = { tenantId: 'join-org', createdAt: now, updatedAt: now };
+    await db.doc('events/join-past').set({ ...stamps, name: 'Past', startDate: now, endDate: now, isActive: false, mapCenter: { lat: 52.52, lng: 13.405 }, mapZoom: 13 });
+    await seedTeam('team-past', 'PASTHHHH', { eventId: 'join-past' });
+    await seedTeam('team-next', 'NEXTJJJJ');
+    const { idToken, uid } = await signInAnonymously();
+    await getAuth(app).setCustomUserClaims(uid, { teamId: 'team-past', tenantId: 'join-org' });
+    await db.doc(`joinAttempts/${uid}`).set({ teamId: 'team-past' });
+
+    const response = await join('NEXTJJJJ', idToken);
+
+    expect(response.body.result).toMatchObject({ teamId: 'team-next', eventId: 'join-event' });
+    expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-next');
+    expect((await getAuth(app).getUser(uid)).customClaims).toMatchObject({ teamId: 'team-next' });
+  });
+
+  it('keeps the one-team record when a joined player types a wrong code', async () => {
+    await seedTeam('team-typo', 'TYPOLLLL');
+    const { idToken, uid } = await signInAnonymously();
+    await join('TYPOLLLL', idToken);
+    await join('WRONGKKK', idToken);
+    expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-typo');
+  });
+
   it('keeps the joined team on the attempts record after a wrong code', async () => {
     const { idToken, uid } = await signInAnonymously();
     await seedTeam('team-keep', 'KEEPHHHH');
@@ -205,5 +229,36 @@ describe('joinTeam', () => {
     await seedTeam('team-consent', 'CONSENTJ');
     const response = await join('CONSENTJ', idToken, { consentVersion: '2025-01' });
     expect(response.body.error?.status).toBe('INVALID_ARGUMENT');
+  });
+
+  it('one team per event holds across events: on A1, then B1, A2 is refused', async () => {
+    const stamps = { tenantId: 'join-org', createdAt: now, updatedAt: now };
+    await db.doc('events/join-event-b').set({ ...stamps, name: 'Second', startDate: now, endDate: later, isActive: true, maxTeamSize: 4, mapCenter: { lat: 52.52, lng: 13.405 }, mapZoom: 13 });
+    await seedTeam('team-a1', 'AONEMMMM');
+    await seedTeam('team-b1', 'BONENNNN', { eventId: 'join-event-b' });
+    await seedTeam('team-a2', 'ATWOPPPP');
+    const { idToken, uid } = await signInAnonymously();
+    expect((await join('AONEMMMM', idToken)).body.result?.teamId).toBe('team-a1');
+    expect((await join('BONENNNN', idToken)).body.result?.teamId).toBe('team-b1');
+
+    const response = await join('ATWOPPPP', idToken);
+
+    expect(response.body.error).toMatchObject({ details: { reason: 'already-on-team' } });
+    expect((await db.doc(`teams/team-a2/members/${uid}`).get()).exists).toBe(false);
+  });
+
+  it('a player on a new team cannot switch back to their team at an ended event', async () => {
+    await seedTeam('team-back-old', 'BACKOLDQ', { eventId: 'ended-event' });
+    await seedTeam('team-back-new', 'BACKNEWR');
+    const { idToken, uid } = await signInAnonymously();
+    await db.doc(`teams/team-back-old/members/${uid}`).set({ id: uid, tenantId: 'join-org', teamId: 'team-back-old', displayName: 'Ada', joinedAt: now });
+    await getAuth(app).setCustomUserClaims(uid, { teamId: 'team-back-old', tenantId: 'join-org', eventId: 'ended-event' });
+    expect((await join('BACKNEWR', idToken)).body.result?.teamId).toBe('team-back-new');
+
+    const response = await join('BACKOLDQ', idToken);
+
+    expect(response.body.error?.status).toBe('FAILED_PRECONDITION');
+    expect((await getAuth(app).getUser(uid)).customClaims).toMatchObject({ teamId: 'team-back-new' });
+    expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-back-new');
   });
 });

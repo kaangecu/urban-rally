@@ -1,6 +1,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { membershipsOf } from './members';
 import { CONSENT_VERSION } from '../../shared/consent';
 import { memberConverter } from '../../shared/converters';
 import { rushMinInstances } from './options';
@@ -91,24 +92,35 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances:
   const teamRef = lookup;
   const teamId = teamRef.id;
   const claims = (await auth.getUser(uid)).customClaims ?? {};
-  if (claims.teamId && claims.teamId !== teamId) {
-    throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
-  }
 
   const memberRef = teamRef.collection('members').doc(uid);
   const result = await db.runTransaction(async (tx) => {
     const team = (await tx.get(teamRef)).data() as Omit<Team, 'id'>;
     const result: JoinTeamResult = { teamId, tenantId: team.tenantId, eventId: team.eventId };
 
-    // Joining again is a no-op, so a retry after a lost response is safe
-    if ((await tx.get(memberRef)).exists) return result;
+    // The one-team record is read and written in this transaction, so two
+    // parallel joins from one uid run one after the other
+    const previousTeamId = ((await tx.get(attemptsRef)).get('teamId') ?? claims.teamId) as string | undefined;
+    const memberships = await membershipsOf(db, uid, tx);
+    const isMember = memberships.some((member) => member.teamRef.id === teamId);
 
-    // The claims check above can't see a join to another team that is still
-    // running, so the uid's team is also kept here, inside the transaction
-    const joinedTeamId = (await tx.get(attemptsRef)).get('teamId') as string | undefined;
-    if (joinedTeamId && joinedTeamId !== teamId) {
-      throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
+    // Joining the current team again is a no-op, so a retry after a lost
+    // response is safe. A member doc at an older team isn't: going back to
+    // it runs the checks below, so an ended event refuses.
+    if (isMember && (!previousTeamId || previousTeamId === teamId)) return result;
+
+    // One team per event, checked against every team the uid is on at this
+    // event, not only the last one. A team at another event doesn't count:
+    // the same phone can play Welcome Week and next month's rally.
+    const teamsOfUid = memberships.length > 0 ? await tx.getAll(...memberships.map((member) => member.teamRef)) : [];
+    const otherHere = teamsOfUid.some((other) => other.id !== teamId && other.get('eventId') === team.eventId);
+    if (previousTeamId && previousTeamId !== teamId) {
+      const previous = await tx.get(db.doc(`teams/${previousTeamId}`));
+      if (!previous.exists || previous.get('eventId') === team.eventId) {
+        throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
+      }
     }
+    if (otherHere) throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
 
     const [event, tenant] = await Promise.all([
       tx.get(db.doc(`events/${team.eventId}`)).then((snap) => snap.data() as Omit<Event, 'id'> | undefined),
@@ -119,6 +131,12 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances:
     if (!tenant?.isActive) throw refuse('tenant-inactive', 'This organisation is not active.');
     if ((team.memberCount ?? 0) >= (event.maxTeamSize ?? DEFAULT_MAX_TEAM_SIZE)) {
       throw refuse('team-full', 'This team is full.');
+    }
+
+    // Back on a team the uid already has a seat on (another event that still runs)
+    if (isMember) {
+      tx.set(attemptsRef, { teamId }, { merge: true });
+      return result;
     }
 
     const now = new Date();
@@ -133,7 +151,8 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances:
       createdAt: now,
       updatedAt: now,
     };
-    tx.create(memberRef, memberConverter.toFirestore(member));
+    // id is stored too (the converter drops it), so membershipsOf can find every team of a uid
+    tx.create(memberRef, { ...memberConverter.toFirestore(member), id: uid });
     tx.update(teamRef, { memberCount: FieldValue.increment(1), updatedAt: now });
     tx.set(attemptsRef, { teamId }, { merge: true });
     return result;

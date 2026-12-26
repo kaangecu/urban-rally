@@ -23,7 +23,7 @@ All documents carry `tenantId`, `createdAt` and `updatedAt`. "Server" means writ
 | `tasks/{taskId}` | `eventId`, `title`, `description`, `type`, `imageUrl?`, `difficulty?`, `points`, `coordinates?`, `radius?`, `requiresPhoto`, `requiresVideo`, `requiresText`, `quizType?`, `quizOptions?`, `quizHint?`, `unlockAt` (event start if the task has no own time; players only see unlocked tasks), `expiresAt?`, `order?`, `isActive` | staff (rules) | players of that event (`eventId` claim), once `unlockAt` has passed |
 | `tasks/{taskId}/private/answer` | `quizCorrectAnswer: string \| number`, `acceptedAnswers?: string[]`, `quizTolerance?` (number quizzes) | staff | no client (C1) |
 | `teams/{teamId}` | `eventId`, `accessCode`, `teamName?`, `memberCount`, `score`, `completedTaskIds`, `isActive` | server (codes, score); staff (name, rules) | members, staff |
-| `teams/{teamId}/members/{uid}` | `teamId`, `displayName`, `email?`, `consentVersion`, `consentAt`, `joinedAt` | server on join; the member edits `displayName` and `email` | members of that team, staff |
+| `teams/{teamId}/members/{uid}` | `id` (the uid, for the collection-group lookup), `teamId`, `displayName`, `email?`, `consentVersion`, `consentAt`, `joinedAt` | server on join; the member edits `displayName` and `email` | members of that team, staff |
 | `submissions/{teamId}_{taskId}` | `eventId`, `taskId`, `teamId`, `submittedBy` (uid), `mediaPath?` (storage path of the photo or video), `textResponse?`, `submittedLocation?` (`lat`, `lng`, `accuracy`), `status`, `pointsAwarded`, `pointsEarned?` (set on reject, given back on re-approval), `reviewedBy?`, `reviewedAt?`, `reviewNotes?`, `submittedAt` | server (`submitTask`, review) | members, staff |
 | `leaderboard/{eventId}/entries/{teamId}` | `teamName`, `score`, `tasksCompleted`, `lastUpdated` | server | anyone |
 | `joinAttempts/{uid}` | `failures`, `windowStart`, `teamId?` | server (`joinTeam` rate limit and one team per player) | no client |
@@ -65,7 +65,13 @@ A3 removes the dead rows (types, inventory, hints, sponsor, bonus, Stripe, billi
 
 ## Out of scope
 
-Migration: the dev project is reseeded (decision 7). Retention jobs (media 30 days, member data 90 days) are ticket I3. Invites (E3) are not in v1.
+Migration: the dev project is reseeded (decision 7). Invites (E3) are not in v1.
+
+## Retention (I3)
+
+The daily `retention` function counts from the event's `endDate`. After 30 days it deletes the event's photos and videos and clears `mediaPath`; after 90 days it deletes member docs, `joinAttempts` and player accounts, and clears `submittedBy` and `submittedLocation`. It stamps `mediaDeletedAt` and `memberDataDeletedAt` on the event, with `mediaDeletedFor` and `memberDataDeletedFor` (the `endDate` in ms each step was done for), so an event whose end moves later is cleaned up again. Accounts go before member docs, so a retry still finds the uids. A staff account only loses its player claims, and a player who has since joined a later event, or is still on a team at an event that hasn't reached its own cutoff, keeps their account. Deleting an event doc (`retentionOnEventDelete`) deletes its media and member data at once. Wrong-code `joinAttempts` of players who never joined are deleted after a day. Anonymous accounts that never joined a team are not deleted yet: Identity Platform's automatic clean-up of anonymous users (a console setting, 30 days) would cover them, and is an open question in the plan doc. `deleteMyData` does the member part at once for the caller and logs `deletions/{uid}` (`teamId`, `deletedAt`, no personal data); it finds the caller's member docs at every team with a collection-group query on `members.id`. Each nightly run applies those deletions again to data from before `deletedAt` (data made after it, such as a staff member who joined a team again, stays), finishes an account delete that failed (staff accounts are left alone), so data brought back by a backup restore goes again, and drops records after 45 days (backups are kept 30).
+
+One team per event: `joinTeam` refuses another team only at the same event, so the same phone can play a later event.
 
 ## End-to-end check
 

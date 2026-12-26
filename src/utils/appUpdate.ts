@@ -3,8 +3,10 @@
  * reload keeps the old service worker and bundle, so a player with an old
  * app would see "the terms have changed" again and again (I4). This asks the
  * service worker for the new version, activates it and reloads once it has
- * taken over.
+ * taken over, or after a few seconds if it never does.
  */
+const TAKEOVER_TIMEOUT_MS = 8_000;
+
 export async function loadNewestApp(reload: () => void = () => window.location.reload()): Promise<void> {
   const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
   if (!registration) return reload();
@@ -21,7 +23,17 @@ export async function loadNewestApp(reload: () => void = () => window.location.r
     }
   }
   if (!registration.waiting) return reload();
+  // A page no worker controls (a hard reload) never gets controllerchange;
+  // a plain reload loads the new worker's files there anyway
+  if (navigator.serviceWorker.controller === null) return reload();
 
-  navigator.serviceWorker.addEventListener('controllerchange', () => reload(), { once: true });
+  let reloaded = false;
+  const reloadOnce = () => {
+    if (reloaded) return;
+    reloaded = true;
+    reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
+  setTimeout(reloadOnce, TAKEOVER_TIMEOUT_MS);
   registration.waiting.postMessage({ type: 'SKIP_WAITING' });
 }

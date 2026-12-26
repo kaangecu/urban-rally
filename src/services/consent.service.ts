@@ -9,8 +9,9 @@ export async function acceptConsent(consentVersion: string): Promise<void> {
 
 /**
  * Calls back with the consent version on the player's member record, or
- * onMissing when the record is gone or can't be read (the player was moved
- * to another team, or deleted their data).
+ * onMissing when the server says the record is gone or can't be read (the
+ * player was moved to another team, or deleted their data). An offline load
+ * that hasn't cached the record yet, and a network error, are not "missing".
  */
 export function watchConsentVersion(
   teamId: string,
@@ -20,7 +21,12 @@ export function watchConsentVersion(
 ) {
   return onSnapshot(
     doc(getFirebaseFirestore(), 'teams', teamId, 'members', uid),
-    (snapshot) => (snapshot.exists() ? onVersion(snapshot.get('consentVersion') as string | undefined) : onMissing()),
-    () => onMissing(),
+    (snapshot) => {
+      if (snapshot.exists()) onVersion(snapshot.get('consentVersion') as string | undefined);
+      else if (!snapshot.metadata.fromCache) onMissing();
+    },
+    (error) => {
+      if ((error as { code?: string }).code === 'permission-denied') onMissing();
+    },
   );
 }

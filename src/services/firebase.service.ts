@@ -22,7 +22,9 @@ import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import type { Functions } from 'firebase/functions';
 import type { FirebaseStorage } from 'firebase/storage';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { resolveFirebaseConfig } from '../config/environment';
+import { appCheckSetup } from '../config/appCheck';
 
 // Firebase instances
 let app: FirebaseApp;
@@ -41,7 +43,30 @@ export const initializeFirebase = async (): Promise<void> => {
 
     // Staging and production builds carry their own project; the emulators
     // run as a demo- project that can never reach a real service (H1)
-    app = initializeApp(resolveFirebaseConfig(import.meta.env, useEmulator ? 'development' : import.meta.env.MODE));
+    // Each value is named on its own: passing the whole import.meta.env would
+    // make Vite inline every VITE_* value of the build, a debug token included
+    const env = {
+      VITE_FIREBASE_API_KEY: import.meta.env.VITE_FIREBASE_API_KEY,
+      VITE_FIREBASE_AUTH_DOMAIN: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+      VITE_FIREBASE_PROJECT_ID: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+      VITE_FIREBASE_STORAGE_BUCKET: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+      VITE_FIREBASE_MESSAGING_SENDER_ID: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+      VITE_FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID,
+      VITE_USE_EMULATOR: import.meta.env.VITE_USE_EMULATOR,
+      VITE_RECAPTCHA_SITE_KEY: import.meta.env.VITE_RECAPTCHA_SITE_KEY,
+      // Only a dev server reads the debug token; a build drops this branch
+      VITE_APPCHECK_DEBUG_TOKEN: import.meta.env.DEV ? import.meta.env.VITE_APPCHECK_DEBUG_TOKEN : undefined,
+    };
+    app = initializeApp(resolveFirebaseConfig(env, useEmulator ? 'development' : import.meta.env.MODE));
+
+    // Before any other Firebase call, so every request carries a token (H4)
+    const appCheck = appCheckSetup(env, { dev: import.meta.env.DEV, emulator: useEmulator });
+    if (appCheck) {
+      if (appCheck.debugToken) {
+        (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string }).FIREBASE_APPCHECK_DEBUG_TOKEN = appCheck.debugToken;
+      }
+      initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheck.siteKey), isTokenAutoRefreshEnabled: true });
+    }
     
     // Signed in across reloads: getAuth keeps the session in IndexedDB (or
     // localStorage) by default, and picks up a session saved in either

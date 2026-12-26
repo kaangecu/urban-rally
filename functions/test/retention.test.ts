@@ -41,6 +41,35 @@ async function finishedEvent(endDate = ended) {
   return { eventId, teamId, uid, mediaPath, submission: `submissions/${teamId}_photo` };
 }
 
+/** Signs the player of a game in and calls deleteMyData for them. */
+async function deleteMyDataAs(uid: string) {
+  const token = await auth.createCustomToken(uid);
+  const response = await fetch(
+    'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, returnSecureToken: true }) },
+  );
+  const { idToken } = (await response.json()) as { idToken: string };
+  return callFunction('deleteMyData', {}, idToken);
+}
+
+/** Adds the uid as a member of a new team at its own event. */
+async function alsoOn(uid: string, endDate: Date) {
+  const eventId = `retention-extra-${++count}`;
+  const teamId = `${eventId}-team`;
+  await db.doc(`events/${eventId}`).set({ ...stamps, name: 'Extra', isActive: true, mapCenter: { lat: 52.5, lng: 13.4 }, mapZoom: 13, startDate: new Date(endDate.getTime() - DAY), endDate });
+  await db.doc(`teams/${teamId}`).set({ ...stamps, eventId, accessCode: `EXT${count}`, teamName: 'Larks', memberCount: 1, score: 0, completedTaskIds: [], isActive: true });
+  await db.doc(`teams/${teamId}/members/${uid}`).set({ ...stamps, id: uid, teamId, displayName: 'Ada', joinedAt: endDate });
+  return { eventId, teamId };
+}
+
+async function eventually(check: () => Promise<boolean>) {
+  for (let i = 0; i < 40; i++) {
+    if (await check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return false;
+}
+
 beforeAll(async () => {
   // The default app, which runRetention uses like a deployed function would
   app = initializeApp({ projectId: PROJECT_ID, storageBucket: BUCKET });
@@ -197,5 +226,78 @@ describe('deleteMyData', () => {
     await runRetention(new Date());
     expect(await docExists('deletions/old-uid')).toBe(false);
     expect(await docExists('deletions/new-uid')).toBe(true);
+  });
+});
+
+describe('retention review fixes (#123)', () => {
+  it('deleteMyData deletes the member docs at every team, also when the token names a stale team', async () => {
+    const game = await finishedEvent(at(400));
+    const extra = await alsoOn(game.uid, at(500));
+    await db.doc(`joinAttempts/${game.uid}`).set({ teamId: extra.teamId });
+    expect((await deleteMyDataAs(game.uid)).body.error).toBeUndefined();
+    expect(await docExists(`teams/${game.teamId}/members/${game.uid}`)).toBe(false);
+    expect(await docExists(`teams/${extra.teamId}/members/${game.uid}`)).toBe(false);
+    expect((await db.doc(`teams/${extra.teamId}`).get()).get('memberCount')).toBe(0);
+  });
+
+  it('the nightly run keeps the account of a player still on a team at a running event', async () => {
+    const game = await finishedEvent();
+    await alsoOn(game.uid, at(400));
+    await runRetention(at(91));
+    expect(await docExists(`teams/${game.teamId}/members/${game.uid}`)).toBe(false);
+    await expect(auth.getUser(game.uid)).resolves.toBeDefined();
+  });
+
+  it('the replay leaves data created after the deletion alone', async () => {
+    const game = await finishedEvent(at(400));
+    const deletedAt = new Date(Date.now() - DAY);
+    await db.doc(`deletions/${game.uid}`).set({ teamId: game.teamId, deletedAt });
+    const fresh = new Date();
+    await db.doc(`teams/${game.teamId}/members/${game.uid}`).update({ joinedAt: fresh });
+    await db.doc(game.submission).update({ submittedAt: fresh });
+    await auth.setCustomUserClaims(game.uid, { teamId: game.teamId, tenantId: TENANT, staffTenantId: TENANT, staffRole: 'organiser' });
+    await runRetention(new Date());
+    expect(await docExists(`teams/${game.teamId}/members/${game.uid}`)).toBe(true);
+    expect(await docExists(`joinAttempts/${game.uid}`)).toBe(true);
+    expect((await db.doc(game.submission).get()).get('submittedBy')).toBe(game.uid);
+  });
+
+  it('a deletion record whose team is gone neither fails the run nor blocks the next record', async () => {
+    const ghostUid = `ghost-${++count}`;
+    await db.doc(`teams/ghost-team-${count}/members/${ghostUid}`).set({ id: ghostUid, teamId: `ghost-team-${count}`, displayName: 'Ghost' });
+    await db.doc(`deletions/${ghostUid}`).set({ teamId: `ghost-team-${count}`, deletedAt: new Date() });
+    const game = await finishedEvent(at(400));
+    await db.doc(`deletions/${game.uid}`).set({ teamId: game.teamId, deletedAt: new Date() });
+    await expect(runRetention(new Date())).resolves.toBeUndefined();
+    expect(await docExists(`teams/ghost-team-${count - 1}/members/${ghostUid}`)).toBe(false);
+    expect(await docExists(`teams/${game.teamId}/members/${game.uid}`)).toBe(false);
+  });
+
+  it('the replay finishes an account deletion that failed, but keeps staff accounts', async () => {
+    const player = await finishedEvent(at(400));
+    const staff = await finishedEvent(at(400));
+    await auth.setCustomUserClaims(staff.uid, { teamId: staff.teamId, tenantId: TENANT, staffTenantId: TENANT, staffRole: 'organiser' });
+    for (const uid of [player.uid, staff.uid]) await db.doc(`deletions/${uid}`).set({ teamId: null, deletedAt: new Date() });
+    await runRetention(new Date());
+    await expect(auth.getUser(player.uid)).rejects.toThrow();
+    expect((await auth.getUser(staff.uid)).customClaims).toMatchObject({ staffRole: 'organiser', teamId: staff.teamId });
+  });
+
+  it('deleting an event deletes its media and member data at once', async () => {
+    const game = await finishedEvent(at(400));
+    await db.doc(`events/${game.eventId}`).delete();
+    expect(await eventually(async () => !(await docExists(`teams/${game.teamId}/members/${game.uid}`)))).toBe(true);
+    expect(await eventually(async () => !(await exists(game.mediaPath)))).toBe(true);
+  });
+
+  it('an event whose end moves later after the clean-up is cleaned up again for the new end', async () => {
+    const game = await finishedEvent();
+    await runRetention(at(91));
+    await db.doc(`events/${game.eventId}`).update({ endDate: at(100) });
+    await db.doc(`teams/${game.teamId}/members/second`).set({ id: 'second', teamId: game.teamId, displayName: 'Bo', joinedAt: at(99) });
+    await file(game.mediaPath).save(Buffer.from([0xff, 0xd8, 0xff]), { contentType: 'image/jpeg' });
+    await runRetention(at(191));
+    expect(await docExists(`teams/${game.teamId}/members/second`)).toBe(false);
+    expect(await exists(game.mediaPath)).toBe(false);
   });
 });

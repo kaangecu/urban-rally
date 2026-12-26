@@ -230,4 +230,35 @@ describe('joinTeam', () => {
     const response = await join('CONSENTJ', idToken, { consentVersion: '2025-01' });
     expect(response.body.error?.status).toBe('INVALID_ARGUMENT');
   });
+
+  it('one team per event holds across events: on A1, then B1, A2 is refused', async () => {
+    const stamps = { tenantId: 'join-org', createdAt: now, updatedAt: now };
+    await db.doc('events/join-event-b').set({ ...stamps, name: 'Second', startDate: now, endDate: later, isActive: true, maxTeamSize: 4, mapCenter: { lat: 52.52, lng: 13.405 }, mapZoom: 13 });
+    await seedTeam('team-a1', 'AONEMMMM');
+    await seedTeam('team-b1', 'BONENNNN', { eventId: 'join-event-b' });
+    await seedTeam('team-a2', 'ATWOPPPP');
+    const { idToken, uid } = await signInAnonymously();
+    expect((await join('AONEMMMM', idToken)).body.result?.teamId).toBe('team-a1');
+    expect((await join('BONENNNN', idToken)).body.result?.teamId).toBe('team-b1');
+
+    const response = await join('ATWOPPPP', idToken);
+
+    expect(response.body.error).toMatchObject({ details: { reason: 'already-on-team' } });
+    expect((await db.doc(`teams/team-a2/members/${uid}`).get()).exists).toBe(false);
+  });
+
+  it('a player on a new team cannot switch back to their team at an ended event', async () => {
+    await seedTeam('team-back-old', 'BACKOLDQ', { eventId: 'ended-event' });
+    await seedTeam('team-back-new', 'BACKNEWR');
+    const { idToken, uid } = await signInAnonymously();
+    await db.doc(`teams/team-back-old/members/${uid}`).set({ id: uid, tenantId: 'join-org', teamId: 'team-back-old', displayName: 'Ada', joinedAt: now });
+    await getAuth(app).setCustomUserClaims(uid, { teamId: 'team-back-old', tenantId: 'join-org', eventId: 'ended-event' });
+    expect((await join('BACKNEWR', idToken)).body.result?.teamId).toBe('team-back-new');
+
+    const response = await join('BACKOLDQ', idToken);
+
+    expect(response.body.error?.status).toBe('FAILED_PRECONDITION');
+    expect((await getAuth(app).getUser(uid)).customClaims).toMatchObject({ teamId: 'team-back-new' });
+    expect((await db.doc(`joinAttempts/${uid}`).get()).get('teamId')).toBe('team-back-new');
+  });
 });

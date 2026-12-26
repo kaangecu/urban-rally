@@ -26,7 +26,7 @@ v1 is reached when all of these are true:
 - **Cloud Functions** (`functions/`, own CommonJS package, compiles `../shared`): `joinTeam`, `leaveTeam`, `addEmail`, `submitTask` (server scoring, 3 quiz tries), `createTeams`, `regenerateTeamCode`, `moveMember` (staff only, `requireStaff`), `reviewSubmission` (approve or reject once; reject reopens the task), `ping`.
 - **Shared code** (`shared/`): one schema with Firestore converters, quiz answer checking, join codes, consent version.
 - **Data**: `events`, `tasks` (with `unlockAt`), `teams/{id}/members/{uid}`, private quiz answers, `quizAttempts`, `submissions` (client create denied). Spec: `docs/specs/data-model.md`.
-- **Rules**: player rules check team claims and only unlocked tasks of their own event; staff rules check the staff claim and tenant. Media is write-once.
+- **Rules**: player rules check team claims and only unlocked tasks of their own event; staff rules check the staff claim and tenant. Submission media (`submissions/...`) is write-once; the unused `uploads/` path in `storage.rules` still allows any team member to write.
 - **Local dev**: emulators as `demo-urban-rally`, `npm run seed:emulator` (random codes, 2 events), works without `.env`.
 - **Quality gates**: `npm run check` in CI, smoke E2E on the seeded emulators (`npm run test:e2e:ci`), CodeQL, PR gate (template sections), resolved threads required, merge into `main` only, Claude review when a PR is marked ready.
 

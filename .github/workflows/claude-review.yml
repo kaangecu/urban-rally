@@ -2,8 +2,10 @@ name: Claude review
 
 # Reviews a PR when it leaves draft, before anyone can merge it. Findings are
 # inline review threads, and main refuses a merge while a thread is open.
-# Needs the CLAUDE_CODE_OAUTH_TOKEN secret (from `claude setup-token`); skips
-# itself until the secret is there.
+# Needs the CLAUDE_CODE_OAUTH_TOKEN secret (from `claude setup-token`) stored
+# in the `claude-review` environment, whose required reviewer is the owner:
+# a branch that edits this file still can't read the token without the
+# owner's approval of the run. Skips itself until the secret is there.
 
 on:
   pull_request:
@@ -18,6 +20,7 @@ jobs:
     name: Claude review
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    environment: claude-review
     timeout-minutes: 30
     permissions:
       contents: read

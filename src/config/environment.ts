@@ -41,11 +41,11 @@ const isDeployMode = (mode: string): mode is keyof typeof PROJECTS => mode in PR
 /**
  * Whether a build must have a valid config for its mode. Deploy builds
  * (DEPLOY=true from deploy.yml, preview.yml and build:prod), staging builds
- * and any build given a project are checked; the plain CI build, which has
- * no Firebase config, is not.
+ * and any build given the production project are checked. A plain
+ * `npm run build`, with no config (CI) or a local .env for staging, is not.
  */
 export function buildNeedsFirebaseConfig(mode: string, env: Env): boolean {
-  return mode === 'staging' || env.DEPLOY === 'true' || !!env.VITE_FIREBASE_PROJECT_ID;
+  return mode === 'staging' || env.DEPLOY === 'true' || env.VITE_FIREBASE_PROJECT_ID === PROJECTS.production;
 }
 
 export function resolveFirebaseConfig(env: Env, mode: string): WebConfig {
@@ -58,6 +58,14 @@ export function resolveFirebaseConfig(env: Env, mode: string): WebConfig {
     if (missing.length) throw new Error(`The ${mode} build is missing ${missing.join(', ')}.`);
     if (config.projectId !== PROJECTS[mode]) {
       throw new Error(`The ${mode} build points at "${config.projectId}", not "${PROJECTS[mode]}".`);
+    }
+    // .env fills gaps under .env.<mode>, so the other values must be this project's too
+    const id = PROJECTS[mode];
+    if (config.authDomain !== `${id}.firebaseapp.com`) {
+      throw new Error(`The ${mode} build's ${KEYS.authDomain} is "${config.authDomain}", not "${id}.firebaseapp.com".`);
+    }
+    if (!config.storageBucket?.startsWith(`${id}.`)) {
+      throw new Error(`The ${mode} build's ${KEYS.storageBucket} "${config.storageBucket}" is not a bucket of "${id}".`);
     }
     return config;
   }

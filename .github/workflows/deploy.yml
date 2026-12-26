@@ -16,8 +16,9 @@ on:
 permissions:
   contents: read
 
+# One deploy per target at a time, so two approved tags never race on production
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-${{ startsWith(github.ref, 'refs/tags/') && 'production' || 'staging' }}
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +28,7 @@ jobs:
     environment: ${{ startsWith(github.ref, 'refs/tags/') && 'production' || 'staging' }}
     permissions:
       contents: read
+      checks: read # to wait for CI on the commit
       id-token: write # Workload Identity Federation
     env:
       MODE: ${{ startsWith(github.ref, 'refs/tags/') && 'production' || 'staging' }}
@@ -41,9 +43,11 @@ jobs:
     steps:
       - name: Skip until the environment is set up
         id: ready
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
         run: |
-          if [ -z "${{ vars.WIF_PROVIDER }}" ]; then
-            echo "::notice::No WIF_PROVIDER variable in the ${{ env.MODE }} environment yet. See docs/ops/deploy.md."
+          if [ -z "$WIF_PROVIDER" ]; then
+            echo "::notice::No WIF_PROVIDER variable in the $MODE environment yet. See docs/ops/deploy.md."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -58,6 +62,35 @@ jobs:
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
       - if: steps.ready.outputs.ready == 'true'
+        name: Every action is pinned to a commit SHA
+        # The auth step gets the deploy credentials, so a movable tag like @v3 must not reach it
+        run: |
+          if grep -nE '^\s*(- )?uses: [^#]+@[^ #]+' .github/workflows/deploy.yml | grep -vE '@[0-9a-f]{40}( |$)'; then
+            echo "::error::Pin the actions above to a 40-character commit SHA (docs/ops/deploy.md, step 5)"; exit 1
+          fi
+      - if: steps.ready.outputs.ready == 'true'
+        name: CI passed on this commit
+        # main can turn red after two green PRs merge, and a v* tag reuses a main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          required=("Lint, type-check, test, build" "Security rules tests" "E2E smoke")
+          for attempt in $(seq 1 80); do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --jq '.check_runs[] | [.name, .status, (.conclusion // "")] | @tsv')
+            pending=0
+            for name in "${required[@]}"; do
+              line=$(printf '%s\n' "$runs" | awk -F'\t' -v n="$name" '$1 == n' | head -1)
+              status=$(printf '%s' "$line" | cut -f2); conclusion=$(printf '%s' "$line" | cut -f3)
+              if [ "$status" = completed ] && [ "$conclusion" != success ]; then
+                echo "::error::CI check \"$name\" is $conclusion on $GITHUB_SHA"; exit 1
+              fi
+              [ "$status" = completed ] || pending=1
+            done
+            [ "$pending" = 0 ] && { echo "CI is green on $GITHUB_SHA"; exit 0; }
+            sleep 30
+          done
+          echo "::error::CI did not finish on $GITHUB_SHA within 40 minutes"; exit 1
+      - if: steps.ready.outputs.ready == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -68,7 +101,7 @@ jobs:
         # Fails if the web config belongs to the other project (H1)
         run: npm run build -- --mode "$MODE"
       - if: steps.ready.outputs.ready == 'true'
-        # TODO before the first deploy: pin to the release's commit SHA like the other actions
+        # Pin to the release's commit SHA before the first deploy (the step above refuses @v3)
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}

@@ -12,7 +12,7 @@ export { joinTeam } from './joinTeam';
 export { leaveTeam } from './leaveTeam';
 export { ping } from './ping';
 export { setEventState } from './setEventState';
-export { deleteMyData, retention } from './retention';
+export { deleteMyData, retention, retentionOnEventDelete } from './retention';
 export { reviewSubmission } from './reviewSubmission';
 export { submitTask } from './submitTask';
 export { createTeams, moveMember, regenerateTeamCode } from './teams';

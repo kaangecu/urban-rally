@@ -32,14 +32,14 @@ v1 is reached when all of these are true:
 
 ### Target for v1 (not on `main` yet)
 
-- **Organiser functions still to merge or build**: `setEventState` (pause, end, freeze; #122), retention job and `deleteMyData` (#123), review holds, reject reasons, `needsCheck`, `lastActivityAt` (S1), start now and event times (S2), create teams by count and `removeMember` (S3).
-- **Organiser app**: a lazy `OrganiserApp` mounted in `App` on `/organiser` *before* the player auth gate, with its own email-link flow, uid-keyed state and device theme. Mobile first, two panes from 1280px.
+- **Organiser functions still to merge or build**: `setEventState` (pause, end, freeze; #122), retention job and `deleteMyData` (#123), review holds, reject reasons, `needsCheck`, `lastActivityAt` (S1; hold storage and `expect` are proposed decisions 33-34), start now and event times (S2), create teams by count and `removeMember` (S3).
+- **Organiser app** (proposed, O5 / decisions 28-31, awaiting Kaan): a lazy `OrganiserApp` mounted in `App` on `/organiser` *before* the player auth gate, with its own email-link flow, uid-keyed state and device theme. Mobile first, two panes from 1280px.
 - **Environments**: `src/config/environment.ts`, new prod project `urban-rally-prod`, today's project becomes staging, Workload Identity Federation deploys with prod approval, preview channel per PR, App Check, Sentry, managed backups (H1-H6).
 - **Legal in the app**: correct privacy text, join without a consent checkbox, split terms and privacy versions, delete-my-data screen, organiser contact on the join screen (see phase 5).
 
 ## Before the organiser tickets can start
 
-The organiser build tickets are in the "Tickets v2 (19 Dec)" tab of the organiser build tickets doc: 32 tickets in 6 waves, with decisions 1-44. None is a GitHub issue yet. This is everything that must happen first, in order.
+The organiser build tickets are in the "Tickets v2 (19 Dec)" tab of the organiser build tickets doc: 32 tickets in 6 waves, with decisions 1-44. None is a GitHub issue yet, and the ticket designs below rest on decisions that are still proposed until step 1. This is everything that must happen first, in order.
 
 | # | What | Who | Unblocks | State on 26 Dec |
 |---|---|---|---|---|
@@ -99,7 +99,7 @@ Ordered by phase; rows in one phase can run in parallel where their dependencies
 | Lane | Tickets | Depends on |
 |---|---|---|
 | D | F2.1 tasks list and map → F2.2 wizard: type and content → F2.3 wizard: points, check and save | E2.4, O1a |
-| K | F2.4 place picker (Photon geocoder adapter, 40 m default radius, 25-300 m) | F2.3 |
+| K | F2.4 place picker (proposed defaults O6: Photon geocoder, 40 m default radius, 25-300 m) | F2.3 |
 | D | F3 quiz builder (multiple choice only) | F2.4 |
 | K | F1 event details and new event ("Make it live" is required before codes work) | S2, E2.3, F2.4, legal choices on audience and organiser contact |
 | D | W1a, W1b two panes from 1280px | the tabs they wrap |
@@ -155,16 +155,21 @@ Open PRs: F6 #122 → I3 #123 → I4 #124 → I5 #131 (one stack); H1 #125 → H
 
 ## Decisions that bind
 
-`docs/decisions.md` (from #152) is the list agents follow; organiser decisions 1-44 stay in the tickets doc until their issues exist. The ones agents trip over most:
+`docs/decisions.md` (from #152) is the list agents follow, and only its **accepted** entries bind. The accepted ones agents trip over most:
 
 - Joining: `joinTeam` function, anonymous first, optional email link, many players per team, random codes and QR, `teamId` claim, only organisers move players, one team per event.
 - Task types in v1: GPS, photo, video, quiz. No hard GPS block. Photo and video score at once; organisers can reject, which reopens the task.
 - Quiz: answers private, checked on the server, 3 tries per task. Every task has `unlockAt`.
-- Organisers sign in through their own email-link flow, never the player flow. Staff invites are not in v1.
-- The organiser side lives in the same PWA under `/organiser`, mounted before the player gate, mobile first. Teams join before start; the event opens at a set time.
-- Review holds live in staff-only `reviewHolds`; `reviewSubmission` takes an `expect` state; every staff query filters `tenantId` and `eventId`.
+- Organisers sign in by email link. Staff invites are not in v1.
 - Leaderboard is live; organisers can freeze it. Retention: media 30 days, member data 90 days.
-- Process: tests first, criteria mapped to tests, merge into `main` only, no "next push" promises. Agents pick the recommended option and log it; merges, deploys and real Firebase writes go to Kaan.
+- Process: tests first, criteria mapped to tests, merge into `main` only, no "next push" promises. When the code, the issue or an accepted decision doesn't answer a product, UX, data-model, rules, dependency or architecture question, follow AGENTS.md: stop, post two or three options with a recommendation on the issue, label it `needs-decision` and wait. Merges, deploys and real Firebase writes go to Kaan.
+
+**Proposed, awaiting Kaan (don't build on these without asking):**
+
+- O5 / organiser decisions 28-31: `/organiser` is its own lazy app routed before the player gate, with its own email-link flow, one session per browser and uid-keyed state.
+- Organiser decisions 33-34: review holds in staff-only `reviewHolds`; `reviewSubmission` takes an `expect` state. Decision 32: every staff query filters `tenantId` and `eventId`.
+- O6: design defaults (hint 20 pts, radius 25-300 m with 40 m default, Photon geocoder, tasks can move after the start, paused time added to the end).
+- The rest of organiser decisions 27-44, and the L1-L8 legal work in phase 5.
 
 ## Open decisions with Kaan
 

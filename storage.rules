@@ -37,13 +37,25 @@ service firebase.storage {
              && request.auth.token.staffRole in ['owner', 'organiser'];
     }
     
+    function isMedia() {
+      return (isImage() && isValidImageSize()) || (isVideo() && isValidVideoSize());
+    }
+
+    // An organiser rejected the team's submission (F5), which reopens the task
+    function isRejected(teamId, taskId) {
+      return firestore.get(/databases/(default)/documents/submissions/$(teamId + '_' + taskId)).data.status == 'rejected';
+    }
+
     // Task Submissions - path without fileName segment
     match /submissions/{tenantId}/{eventId}/{teamId}/{taskId} {
       // Write-once: submitTask approves the file that is there, so it can't
-      // be swapped or removed afterwards (only the Admin SDK can)
-      allow create: if resource == null
+      // be swapped or removed afterwards (only the Admin SDK can), except to
+      // redo a rejected task (#154); submitTask then only accepts a file
+      // uploaded after the rejection. The emulator checks an overwrite as a
+      // create, so both cover it.
+      allow create, update: if (resource == null || isRejected(teamId, taskId))
                    && isTeamMember(tenantId, teamId)
-                   && ((isImage() && isValidImageSize()) || (isVideo() && isValidVideoSize()));
+                   && isMedia();
       // The submitting team, and the tenant's staff for review
       allow read: if isTeamMember(tenantId, teamId) || isStaff(tenantId);
     }

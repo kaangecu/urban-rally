@@ -165,3 +165,36 @@ describe('reviewSubmission', () => {
     expect((await db.doc(`leaderboard/${EVENT}/entries/${teamId}`).get()).data()).toMatchObject({ score: 25, tasksCompleted: 2 });
   });
 });
+
+// #154: a redo must come with a new file, uploaded after the rejection
+describe('redo after a rejection', () => {
+  const upload = (teamId: string, bytes: number[]) =>
+    getStorage(app).bucket().file(`submissions/${TENANT}/${EVENT}/${teamId}/review-photo`).save(Buffer.from(bytes), { contentType: 'image/jpeg' });
+
+  it('refuses to approve the rejected file again when no new one was uploaded', async () => {
+    const { teamId, submissionId } = await scoredTeam();
+    await upload(teamId, [0xff, 0xd8, 0xff]);
+    await review({ submissionId, decision: 'rejected', notes: 'Blurry' }, organiser);
+    const player = (await signInWithClaims(getAuth(app), { teamId, tenantId: TENANT })).idToken;
+    const { body } = await callFunction<{ outcome: string }>('submitTask', { taskId: 'review-photo' }, player);
+    expect(body.error?.status).toBe('FAILED_PRECONDITION');
+    const { team, submission } = await read(teamId, submissionId);
+    expect(team.score).toBe(5);
+    expect(submission).toMatchObject({ status: 'rejected', pointsAwarded: 0, reviewNotes: 'Blurry' });
+  });
+
+  it('reject, redo with a new photo, approve: the score is the sum of approved submissions', async () => {
+    const { teamId, submissionId } = await scoredTeam();
+    await upload(teamId, [0xff, 0xd8, 0xff]);
+    await review({ submissionId, decision: 'rejected' }, organiser);
+    await upload(teamId, [0xff, 0xd8, 0x01]);
+    const player = (await signInWithClaims(getAuth(app), { teamId, tenantId: TENANT })).idToken;
+    expect((await callFunction<{ outcome: string }>('submitTask', { taskId: 'review-photo' }, player)).body.result?.outcome).toBe('completed');
+    await review({ submissionId, decision: 'approved' }, organiser);
+    const { team, entry, submission } = await read(teamId, submissionId);
+    // 20 for the photo plus 5 for the other task
+    expect(team.score).toBe(25);
+    expect(entry).toMatchObject({ score: 25, tasksCompleted: 2 });
+    expect(submission).toMatchObject({ status: 'approved', pointsAwarded: 20 });
+  });
+});

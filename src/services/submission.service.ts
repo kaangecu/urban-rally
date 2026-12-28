@@ -73,8 +73,13 @@ export async function submitTask({ task, team, file, answer, location, onProgres
     try {
       await upload(file, path, onProgress);
     } catch (error) {
+      const code = (error as { code?: string }).code;
+      // Refused with nothing there: too big, or the team claims are missing
+      if (code === 'storage/upload-refused') {
+        throw new Error('Your file could not be uploaded. Try a smaller one, or reopen the app.');
+      }
       // Denied because an earlier attempt already uploaded it: submitTask checks the file
-      if ((error as { code?: string }).code !== 'storage/unauthorized') {
+      if (code !== 'storage/unauthorized') {
         console.error('Upload failed:', error);
         throw new Error('Upload failed. Check your connection and try again.');
       }

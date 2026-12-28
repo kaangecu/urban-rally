@@ -6,6 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { doc, setDoc } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 
 const PLAYER = 'player-uid';
@@ -37,6 +38,7 @@ beforeEach(async () => {
 });
 
 const asPlayer = () => env.authenticatedContext(PLAYER, { teamId: 'team-a', tenantId: 'esn-berlin' }).storage();
+const asOrganiser = () => env.authenticatedContext('organiser-uid', { staffTenantId: 'esn-berlin', staffRole: 'organiser' }).storage();
 const asStranger = () => env.authenticatedContext('stranger-uid').storage();
 
 describe('submission media', () => {
@@ -78,5 +80,42 @@ describe('submission media', () => {
     await assertFails(
       uploadBytes(ref(asPlayer(), SUBMISSION_A), photo, { contentType: 'text/html' })
     );
+  });
+});
+
+// #154: a rejected photo or video can be taken again, at the same path
+describe('redo after a rejection', () => {
+  const newPhoto = new Uint8Array([0xff, 0xd8, 0x01]);
+
+  /** A team-a file at its own path, with submitTask's submission doc in the given status */
+  async function submitted(taskId: string, status: string) {
+    const path = `submissions/esn-berlin/welcome-week/team-a/${taskId}`;
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), path), photo, asJpeg);
+      await setDoc(doc(ctx.firestore(), `submissions/team-a_${taskId}`), { teamId: 'team-a', taskId, tenantId: 'esn-berlin', status });
+    });
+    return path;
+  }
+
+  test('the team can replace a rejected photo, and staff see the new one', async () => {
+    const path = await submitted('task-redo', 'rejected');
+    await assertSucceeds(uploadBytes(ref(asPlayer(), path), newPhoto, asJpeg));
+    expect(new Uint8Array(await getBytes(ref(asOrganiser(), path)))).toEqual(newPhoto);
+  });
+
+  test('an approved photo still cannot be replaced', async () => {
+    const path = await submitted('task-kept', 'approved');
+    await assertFails(uploadBytes(ref(asPlayer(), path), newPhoto, asJpeg));
+  });
+
+  test("another team cannot replace a team's rejected photo", async () => {
+    const path = await submitted('task-other', 'rejected');
+    const otherTeam = env.authenticatedContext('other-uid', { teamId: 'team-b', tenantId: 'esn-berlin' }).storage();
+    await assertFails(uploadBytes(ref(otherTeam, path), newPhoto, asJpeg));
+  });
+
+  test('a rejected file still cannot be deleted', async () => {
+    const path = await submitted('task-no-delete', 'rejected');
+    await expect(deleteObject(ref(asPlayer(), path))).rejects.toMatchObject({ code: 'storage/unauthorized' });
   });
 });

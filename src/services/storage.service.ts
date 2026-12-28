@@ -2,7 +2,9 @@ import {
   ref,
   uploadBytesResumable,
   getDownloadURL,
+  getMetadata,
   deleteObject,
+  type StorageReference,
 } from 'firebase/storage';
 import { getFirebaseStorage } from './firebase.service';
 
@@ -27,6 +29,20 @@ export async function compressImage(file: File): Promise<File> {
     // If compression fails, return original file
     return file;
   }
+}
+
+/**
+ * The error an upload rejects with, keeping the Storage code. A write-once
+ * denial (storage/unauthorized) means the file is already there; when the
+ * rules refused and nothing is there, the code is storage/upload-refused.
+ */
+async function uploadError(storageRef: StorageReference, error: unknown, message: string): Promise<Error> {
+  let code = (error as { code?: string }).code;
+  if (code === 'storage/unauthorized') {
+    const exists = await getMetadata(storageRef).then(() => true, () => false);
+    if (!exists) code = 'storage/upload-refused';
+  }
+  return Object.assign(new Error(message), { code });
 }
 
 /**
@@ -61,8 +77,7 @@ export async function uploadImage(
         },
         (error) => {
           console.error('Upload error:', error);
-          // Keep the Storage code: a write-once denial means the file is already there
-          reject(Object.assign(new Error('Failed to upload image'), { code: (error as { code?: string }).code }));
+          uploadError(storageRef, error, 'Failed to upload image').then(reject);
         },
         async () => {
           // Upload completed successfully
@@ -110,8 +125,7 @@ export async function uploadVideo(
         },
         (error) => {
           console.error('Upload error:', error);
-          // Keep the Storage code: a write-once denial means the file is already there
-          reject(Object.assign(new Error('Failed to upload video'), { code: (error as { code?: string }).code }));
+          uploadError(storageRef, error, 'Failed to upload video').then(reject);
         },
         async () => {
           // Upload completed successfully

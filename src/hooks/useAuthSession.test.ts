@@ -32,6 +32,9 @@ vi.mock('../services/firebase.service', () => ({
 
 const { useAuthSession } = await import('./useAuthSession');
 const { useAuthStore } = await import('../store/authStore');
+const { useTaskStore } = await import('../store/taskStore');
+const { useEventStore } = await import('../store/eventStore');
+const { useMapStore } = await import('../store/mapStore');
 
 const team = { id: 'team-1', accessCode: 'ABCD2345' } as Team;
 
@@ -162,5 +165,64 @@ describe('useAuthSession', () => {
     await vi.waitFor(() => expect(result.current.status).toBe('join'));
     expect(useAuthStore.getState().team).toBeNull();
     expect(auth.loadTeam).not.toHaveBeenCalled();
+  });
+
+  // #163: a team read that lands after logout must not bring the team back
+  it('ignores a team read from the claim that lands after logout', async () => {
+    auth.claims = { teamId: 'team-1' };
+    let land!: (value: unknown) => void;
+    auth.loadTeam.mockReturnValue(new Promise((resolve) => (land = resolve)));
+    auth.signOut.mockImplementation(async () => auth.listener?.(null));
+    const { result } = renderHook(() => useAuthSession());
+    emitAuth({ uid: 'u1' });
+    await vi.waitFor(() => expect(auth.loadTeam).toHaveBeenCalled());
+
+    await act(() => result.current.logout());
+    await act(async () => land({ team, tenant: { id: 'org' } }));
+
+    expect(useAuthStore.getState().team).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(localStorage.getItem('urban-rally-auth') ?? '').not.toContain('team-1');
+    expect(result.current.status).toBe('join');
+  });
+
+  // #171 item 2: two quick sign-ins, the first one's read lands last
+  it("keeps the second sign-in's team when the first sign-in's read lands last", async () => {
+    let landFirst!: (value: unknown) => void;
+    auth.loadTeam.mockImplementation((id: string) =>
+      id === 'team-a'
+        ? new Promise((resolve) => (landFirst = resolve))
+        : Promise.resolve({ team: { ...team, id: 'team-b' }, tenant: { id: 'org' } }),
+    );
+    renderHook(() => useAuthSession());
+
+    auth.claims = { teamId: 'team-a' };
+    emitAuth({ uid: 'u1' });
+    await vi.waitFor(() => expect(auth.loadTeam).toHaveBeenCalledWith('team-a'));
+    auth.claims = { teamId: 'team-b' };
+    emitAuth({ uid: 'u2' });
+    await vi.waitFor(() => expect(useAuthStore.getState().team?.id).toBe('team-b'));
+
+    await act(async () => landFirst({ team: { ...team, id: 'team-a' }, tenant: { id: 'org' } }));
+
+    expect(useAuthStore.getState().team?.id).toBe('team-b');
+  });
+
+  // #171 item 2: the old team's tasks, event and map must not show under the new team
+  it('starts the task, event and map stores clean when the claim names another team', async () => {
+    useAuthStore.setState({ team: { ...team, id: 'old-team' } });
+    useTaskStore.setState({ tasks: [{ id: 'old-task' } as never], tasksEventId: 'old-event' });
+    useEventStore.setState({ event: { id: 'old-event' } as never });
+    useMapStore.setState({ center: [48, 11] });
+    auth.claims = { teamId: 'team-1' };
+    auth.loadTeam.mockResolvedValue({ team, tenant: { id: 'org' } });
+    renderHook(() => useAuthSession());
+
+    emitAuth({ uid: 'u1' });
+
+    await vi.waitFor(() => expect(useAuthStore.getState().team?.id).toBe('team-1'));
+    expect(useTaskStore.getState().tasks).toEqual([]);
+    expect(useEventStore.getState().event).toBeNull();
+    expect(useMapStore.getState().center).toBeNull();
   });
 });

@@ -16,6 +16,12 @@ interface AuthState {
 
   // Actions
   setTeam: (team: Team) => void;
+  /**
+   * Newer data for the team in the store (a snapshot or a submit result).
+   * Ignored when the store holds no team or another one, so a reply that
+   * lands after logout can't bring the old team back.
+   */
+  updateTeam: (team: Team) => void;
   setTenant: (tenant: Tenant) => void;
   setError: (error: string | null) => void;
   setLoading: (loading: boolean) => void;
@@ -41,6 +47,8 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: true,
           error: null,
         }),
+
+      updateTeam: (team) => set((state) => (state.team?.id === team.id ? { team } : {})),
 
       setTenant: (tenant) =>
         set({

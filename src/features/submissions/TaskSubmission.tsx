@@ -28,7 +28,7 @@ const NO_MISSES: (string | number)[] = [];
 type SubmissionState = 'idle' | 'capture' | 'uploading' | 'success' | 'error' | 'failed';
 
 export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, onSuccess, onSendFailed, onCancel }) => {
-  const { team, tenant, setTeam } = useAuthStore();
+  const { team, tenant, updateTeam } = useAuthStore();
   // The detail's primary button already confirmed, so capture opens at once
   const [state, setState] = useState<SubmissionState>('capture');
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +111,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
 
   /** The server scored the task: show the result and put the new score in the store */
   const showResult = (result: SubmitOutcome) => {
-    if (result.team) setTeam(result.team);
+    if (result.team) updateTeam(result.team);
     setState('success');
     if (result.outcome === 'already-done') {
       setError('✅ You have already completed this task!');

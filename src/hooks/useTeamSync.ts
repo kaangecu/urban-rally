@@ -10,7 +10,7 @@ import { teamConverter } from '../../shared/converters';
  * This ensures UI reflects task completion status immediately
  */
 export function useTeamSync() {
-  const { team, setTeam } = useAuthStore();
+  const { team, updateTeam } = useAuthStore();
 
   useEffect(() => {
     // Only sync if user is authenticated and has a team
@@ -51,8 +51,8 @@ export function useTeamSync() {
           });
         }
 
-        // Update local state
-        setTeam(updatedTeam);
+        // Update local state (ignored once the player has logged out)
+        updateTeam(updatedTeam);
       },
       (error) => {
         console.error('[useTeamSync] Error syncing team data:', error);

@@ -105,6 +105,11 @@ export const useTaskStore = create<TaskState>((set) => ({
       quizProgress: {},
       notice: null,
       error: null,
-      isLoading: false,
+      // The next team starts like a fresh app: its own filter and sort, no
+      // upload, and a skeleton (not "No tasks yet") until its tasks are read
+      filter: 'available',
+      sortBy: 'points',
+      uploadingTaskId: null,
+      isLoading: true,
     }),
 }));

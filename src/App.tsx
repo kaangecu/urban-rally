@@ -53,12 +53,17 @@ function App() {
   }, [team?.eventId, loadEvent]);
 
   useEffect(() => {
-    // Apply tenant theme if already logged in
     if (tenant) {
-      // Apply theme using the new utility
       applyTheme(tenant);
       document.title = `${tenant.name} - UrbanRally`;
+      return;
     }
+    // After logout the next team sees the app's own look, as on a fresh start
+    const root = document.documentElement;
+    root.dataset.theme = 'night';
+    root.classList.remove('theme-cyberpunk', 'theme-light');
+    root.removeAttribute('data-tenant-logo');
+    document.title = 'UrbanRally';
   }, [tenant]);
 
   // Wait for Firebase to restore the session before choosing a screen

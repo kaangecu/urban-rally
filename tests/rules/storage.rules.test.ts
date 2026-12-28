@@ -80,3 +80,14 @@ describe('submission media', () => {
     );
   });
 });
+
+describe('old uploads path', () => {
+  test('a team member cannot write or read under uploads/', async () => {
+    const path = 'uploads/esn-berlin/welcome-week/team-a/photo.jpg';
+    await assertFails(uploadBytes(ref(asPlayer(), path), photo, asJpeg));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), path), photo, asJpeg);
+    });
+    await assertFails(getBytes(ref(asPlayer(), path)));
+  });
+});

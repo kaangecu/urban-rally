@@ -119,3 +119,30 @@ describe('submitTask with a refused upload', () => {
     expect(sdk.callable).not.toHaveBeenCalled();
   });
 });
+
+// #169: each refusal reason gets its own player message
+describe('submitTask upload messages', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('says the photo is too big when it is still over 5 MB', async () => {
+    sdk.uploadImage.mockRejectedValue(Object.assign(new Error('big'), { code: 'storage/file-too-large' }));
+
+    await expect(submitTask({ task: task('PHOTO'), team, file })).rejects.toThrow('This photo is too big');
+    expect(sdk.callable).not.toHaveBeenCalled();
+  });
+
+  it('asks for a photo when the file is not one, without uploading', async () => {
+    const svg = new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' });
+
+    await expect(submitTask({ task: task('PHOTO'), team, file: svg })).rejects.toThrow('This task needs a photo.');
+    expect(sdk.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('tells the player to reopen the app when the team login is refused', async () => {
+    sdk.uploadImage.mockRejectedValue(Object.assign(new Error('refused'), { code: 'storage/upload-refused' }));
+
+    await expect(submitTask({ task: task('PHOTO'), team, file })).rejects.toThrow('Reopen the app and try again.');
+  });
+});

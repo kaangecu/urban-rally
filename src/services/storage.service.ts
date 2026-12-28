@@ -7,6 +7,11 @@ import {
   type StorageReference,
 } from 'firebase/storage';
 import { getFirebaseStorage } from './firebase.service';
+// The compressor's web worker loads this script; served by the app, not cdn.jsdelivr.net
+import compressionLibURL from 'browser-image-compression/dist/browser-image-compression.js?url';
+
+// storage.rules: photos under 5 MB
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /**
  * Compress an image before upload
@@ -16,6 +21,7 @@ export async function compressImage(file: File): Promise<File> {
     maxSizeMB: 1,
     maxWidthOrHeight: 1920,
     useWebWorker: true,
+    libURL: new URL(compressionLibURL, location.href).href,
     fileType: 'image/jpeg',
   };
 
@@ -57,10 +63,14 @@ export async function uploadImage(
   path: string,
   onProgress?: (progress: number) => void
 ): Promise<string> {
-  try {
-    // Compress image first
-    const compressedFile = await compressImage(file);
+  // Compress image first. If that fails the original goes up, which the
+  // storage rule refuses when it is 5 MB or more.
+  const compressedFile = await compressImage(file);
+  if (compressedFile.size >= MAX_IMAGE_BYTES) {
+    throw Object.assign(new Error('Photo too large'), { code: 'storage/file-too-large' });
+  }
 
+  try {
     const storage = getFirebaseStorage();
     const storageRef = ref(storage, path);
     const uploadTask = uploadBytesResumable(storageRef, compressedFile);

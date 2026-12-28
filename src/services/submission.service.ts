@@ -63,20 +63,28 @@ export async function submitTask({ task, team, file, answer, location, onProgres
     // Same path as storage.rules and submitTask
     const path = `submissions/${team.tenantId}/${team.eventId}/${team.id}/${task.id}`;
     const isVideo = task.type === 'VIDEO';
-    // The storage rule's size limit, checked first, so a refused upload only
-    // means "already uploaded" below. Photos are compressed below 5 MB, and a
-    // wrong file type passes the rule and submitTask names it.
+    // The storage rule's limits, checked first, so each refusal gets its own
+    // message. Photos are compressed below 5 MB (uploadImage checks), and an
+    // image sent for a video task passes the rule and submitTask names it.
     if (isVideo && file.size >= MAX_VIDEO_BYTES) {
       throw new Error('This video is too long. Record a shorter one (under 50 MB).');
+    }
+    // An empty type is left to the compressor, which makes a JPEG
+    if (!isVideo && file.type && (!file.type.startsWith('image/') || file.type.startsWith('image/svg'))) {
+      throw new Error('This task needs a photo.');
     }
     const upload = isVideo ? uploadVideo : uploadImage;
     try {
       await upload(file, path, onProgress);
     } catch (error) {
       const code = (error as { code?: string }).code;
-      // Refused with nothing there: too big, or the team claims are missing
+      if (code === 'storage/file-too-large') {
+        throw new Error('This photo is too big (over 5 MB). Take a new one.');
+      }
+      // Refused with nothing there and the checks above passed: the team login
+      // (its claims) is missing or out of date
       if (code === 'storage/upload-refused') {
-        throw new Error('Your file could not be uploaded. Try a smaller one, or reopen the app.');
+        throw new Error('Your file could not be uploaded. Reopen the app and try again.');
       }
       // Denied because an earlier attempt already uploaded it: submitTask checks the file
       if (code !== 'storage/unauthorized') {

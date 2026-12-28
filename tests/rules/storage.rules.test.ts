@@ -14,6 +14,7 @@ const SUBMISSION_A = 'submissions/esn-berlin/welcome-week/team-a/task-1';
 const SUBMISSION_B = 'submissions/esn-berlin/welcome-week/team-b/task-1';
 const photo = new Uint8Array([0xff, 0xd8, 0xff]);
 const asJpeg = { contentType: 'image/jpeg' };
+const PHOTO_TASKS = ['task-1', 'task-write-once', 'task-redo', 'task-kept', 'task-other', 'task-no-delete', 'task-photo-only'];
 
 let env: RulesTestEnvironment;
 
@@ -33,6 +34,13 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.clearStorage();
   await env.withSecurityRulesDisabled(async (ctx) => {
+    // The tasks the uploads below are for: the rules check tenant, event and type (#169)
+    await Promise.all(
+      [...PHOTO_TASKS.map((id) => [id, 'PHOTO']), ['task-video', 'VIDEO'], ['task-gps', 'GPS'], ['task-quiz', 'QUIZ']].map(([id, type]) =>
+        setDoc(doc(ctx.firestore(), `tasks/${id}`), { tenantId: 'esn-berlin', eventId: 'welcome-week', type }),
+      ),
+    );
+    await setDoc(doc(ctx.firestore(), 'tasks/task-elsewhere'), { tenantId: 'esn-berlin', eventId: 'other-event', type: 'PHOTO' });
     await uploadBytes(ref(ctx.storage(), SUBMISSION_B), photo, asJpeg);
   });
 });
@@ -80,6 +88,42 @@ describe('submission media', () => {
     await assertFails(
       uploadBytes(ref(asPlayer(), SUBMISSION_A), photo, { contentType: 'text/html' })
     );
+  });
+});
+
+// #169: an SVG can carry scripts, so it doesn't pass as a photo
+describe('photo types', () => {
+  test('an SVG is refused', async () => {
+    await assertFails(uploadBytes(ref(asPlayer(), SUBMISSION_A), photo, { contentType: 'image/svg+xml' }));
+  });
+});
+
+// #169: an upload must be for a real task of the team's event, of the kind it takes
+describe('uploads fit the task', () => {
+  const at = (taskId: string) => `submissions/esn-berlin/welcome-week/team-a/${taskId}`;
+  const video = new Uint8Array([0x00, 0x00, 0x00, 0x18]);
+  const asMp4 = { contentType: 'video/mp4' };
+
+  test('an unknown task id is refused', async () => {
+    await assertFails(uploadBytes(ref(asPlayer(), at('no-such-task')), photo, asJpeg));
+  });
+
+  test("a task of another event is refused under this event's path", async () => {
+    await assertFails(uploadBytes(ref(asPlayer(), at('task-elsewhere')), photo, asJpeg));
+  });
+
+  test('a photo task takes a photo, not a video', async () => {
+    await assertFails(uploadBytes(ref(asPlayer(), at('task-photo-only')), video, asMp4));
+  });
+
+  test('a video task takes a video, not a photo', async () => {
+    await assertFails(uploadBytes(ref(asPlayer(), at('task-video')), photo, asJpeg));
+    await assertSucceeds(uploadBytes(ref(asPlayer(), at('task-video')), video, asMp4));
+  });
+
+  test('a GPS task takes its check-in photo; a quiz takes no file', async () => {
+    await assertSucceeds(uploadBytes(ref(asPlayer(), at('task-gps')), photo, asJpeg));
+    await assertFails(uploadBytes(ref(asPlayer(), at('task-quiz')), photo, asJpeg));
   });
 });
 

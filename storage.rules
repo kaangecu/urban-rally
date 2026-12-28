@@ -11,8 +11,10 @@ service firebase.storage {
       return request.resource.size < 5 * 1024 * 1024; // 5MB max
     }
     
+    // Not SVG: it can carry scripts (#169)
     function isImage() {
-      return request.resource.contentType.matches('image/.*');
+      return request.resource.contentType.matches('image/.*')
+             && !request.resource.contentType.matches('image/svg.*');
     }
     
     function isVideo() {
@@ -37,8 +39,14 @@ service firebase.storage {
              && request.auth.token.staffRole in ['owner', 'organiser'];
     }
     
-    function isMedia() {
-      return (isImage() && isValidImageSize()) || (isVideo() && isValidVideoSize());
+    // The task is in this tenant and event, and the file is the kind it
+    // takes (#169). GPS tasks take a check-in photo.
+    function fitsTask(tenantId, eventId, taskId) {
+      let task = firestore.get(/databases/(default)/documents/tasks/$(taskId)).data;
+      return task.tenantId == tenantId
+             && task.eventId == eventId
+             && ((task.type in ['PHOTO', 'GPS', 'GPS_LOCATION'] && isImage() && isValidImageSize())
+                 || (task.type == 'VIDEO' && isVideo() && isValidVideoSize()));
     }
 
     // An organiser rejected the team's submission (F5), which reopens the task
@@ -55,7 +63,7 @@ service firebase.storage {
       // create, so both cover it.
       allow create, update: if (resource == null || isRejected(teamId, taskId))
                    && isTeamMember(tenantId, teamId)
-                   && isMedia();
+                   && fitsTask(tenantId, eventId, taskId);
       // The submitting team, and the tenant's staff for review
       allow read: if isTeamMember(tenantId, teamId) || isStaff(tenantId);
     }

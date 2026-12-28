@@ -31,6 +31,9 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  // Bumped on every new request and on cleanup; a stream that resolves for an older request is stopped at once
+  const requestRef = useRef(0);
+  const retryTimerRef = useRef<number | undefined>(undefined);
   const timerRef = useRef<number | null>(null);
   const startedAtRef = useRef(0);
   const recordingTypeRef = useRef({ type: 'video/webm', ext: 'webm' });
@@ -44,12 +47,33 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
   const [stopping, setStopping] = useState(false);
   const [permissionRequested, setPermissionRequested] = useState(false);
 
+  // Hands the stream to the viewfinder, or stops it if the request is out of date
+  const attachStream = (stream: MediaStream, request: number) => {
+    if (request !== requestRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return false;
+    }
+    streamRef.current = stream;
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream;
+    }
+    return true;
+  };
+
+  const stopStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  };
+
   const startCamera = async () => {
+    const request = ++requestRef.current;
     try {
       console.log('🎥 startCamera called');
       setIsLoading(true);
       setError(null);
-      setPermissionRequested(true);
+      stopStream();
 
       // Request camera and microphone permission with proper constraints
       const constraints: MediaStreamConstraints = {
@@ -64,15 +88,7 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
       console.log('🎥 Requesting camera/mic with constraints:', constraints);
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       console.log('🎥 Got stream:', stream);
-
-      streamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        console.log('🎥 Set stream to video element');
-      } else {
-        console.warn('⚠️ videoRef.current is null');
-      }
+      if (!attachStream(stream, request)) return;
 
       setIsLoading(false);
       console.log('🎥 Camera started successfully');
@@ -91,7 +107,7 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
       } else if (name === 'OverconstrainedError') {
         errorMessage = 'Camera does not support the requested settings. Trying with basic settings...';
         // Retry with basic constraints
-        setTimeout(() => retryWithBasicConstraints(), 1000);
+        retryTimerRef.current = window.setTimeout(() => retryWithBasicConstraints(), 1000);
         return;
       }
       
@@ -101,14 +117,11 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
   };
 
   const retryWithBasicConstraints = async () => {
+    const request = ++requestRef.current;
     try {
       setIsLoading(true);
       setError(null);
-      
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
+      stopStream();
       
       // Simplest possible constraints
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -116,11 +129,7 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
         audio: true,
       });
 
-      streamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
+      if (!attachStream(stream, request)) return;
 
       setIsLoading(false);
     } catch (err) {
@@ -132,10 +141,9 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
 
   const cleanup = () => {
     stopRecording();
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
+    requestRef.current++;
+    clearTimeout(retryTimerRef.current);
+    stopStream();
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -357,7 +365,7 @@ export const VideoCapture: React.FC<VideoCaptureProps> = ({
               We need access to your camera and microphone to record a video for this task.
             </p>
             <button
-              onClick={startCamera}
+              onClick={() => setPermissionRequested(true)}
               className="group relative overflow-hidden rounded-lg font-bold py-4 px-8 touch-manipulation"
               style={{ minHeight: '56px' }}
             >

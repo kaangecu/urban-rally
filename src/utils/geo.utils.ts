@@ -47,6 +47,14 @@ export const isWithinRadius = (
 };
 
 /**
+ * A check-in is too far only when even the most generous reading of the fix
+ * (its distance minus its accuracy) is outside the radius. The detail and the
+ * capture both use this, so they never disagree.
+ */
+export const isTooFar = (distance: number, accuracy: number, radius: number): boolean =>
+  distance - accuracy > radius;
+
+/**
  * Get current user location
  * @returns Promise with current coordinates
  */

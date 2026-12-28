@@ -3,25 +3,8 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFirestore, getFirebaseFunctions } from './firebase.service';
 import { uploadImage, uploadVideo } from './storage.service';
 import { getTeamById } from './team.service';
-import { calculateDistance } from '../utils/geo.utils';
-import type { GeoLocation, Task, TaskSubmission, Team } from '../../shared/schema';
+import type { Task, TaskSubmission, Team } from '../../shared/schema';
 import { submissionConverter } from '../../shared/converters';
-
-/**
- * Verify if user is within GPS radius of task location
- */
-export function verifyGPSLocation(
-  userLocation: GeoLocation,
-  taskLocation: GeoLocation,
-  radiusInMeters: number
-): { isValid: boolean; distance: number } {
-  const distance = calculateDistance(userLocation, taskLocation);
-
-  return {
-    isValid: distance <= radiusInMeters,
-    distance: Math.round(distance),
-  };
-}
 
 export interface SubmittedLocation {
   lat: number;
@@ -43,6 +26,8 @@ export interface SubmitOutcome {
   outcome: 'completed' | 'already-done' | 'wrong';
   pointsAwarded: number;
   isFuzzyMatch: boolean;
+  /** Quiz tries the team has left, after a wrong answer */
+  attemptsLeft?: number;
   /** The team re-read after a completed task, so the header shows the new score */
   team: Team | null;
 }
@@ -51,7 +36,7 @@ export interface SubmitOutcome {
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 // Server messages for these codes are written for players (functions/src/submitTask.ts)
-const SHOWN_CODES = ['invalid-argument', 'failed-precondition', 'not-found', 'permission-denied', 'unauthenticated'];
+const SHOWN_CODES = ['invalid-argument', 'failed-precondition', 'not-found', 'permission-denied', 'resource-exhausted', 'unauthenticated'];
 
 /**
  * Uploads the photo or video, if any, then asks submitTask to score the
@@ -87,7 +72,8 @@ export async function submitTask({ task, team, file, answer, location, onProgres
     result = (await call({ taskId: task.id, ...(answer !== undefined && { answer }), ...(location && { location }) })).data;
   } catch (error) {
     const code = String((error as { code?: string }).code ?? '').replace('functions/', '');
-    if (SHOWN_CODES.includes(code)) throw new Error((error as Error).message);
+    // The code goes along, so the screen can tell "no tries left" from other refusals
+    if (SHOWN_CODES.includes(code)) throw Object.assign(new Error((error as Error).message), { code });
     console.error('submitTask failed:', error);
     throw new Error('Could not send. Try again.');
   }

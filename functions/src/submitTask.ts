@@ -84,8 +84,10 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
     throw new HttpsError('not-found', 'Unknown task.');
   }
 
-  // Same path the client uploads to (storage.rules)
-  const mediaPath = task.type === 'QUIZ' || task.type === 'GPS' ? undefined : `submissions/${tenantId}/${eventId}/${teamId}/${taskId}`;
+  // Same path the client uploads to (storage.rules). A check-in's photo is
+  // proof that is kept when there is one (decided 2026-12-28, #160), but the
+  // position is what completes it.
+  let mediaPath = task.type === 'QUIZ' ? undefined : `submissions/${tenantId}/${eventId}/${teamId}/${taskId}`;
   if (task.type === 'QUIZ' && !answer) throw new HttpsError('invalid-argument', 'Enter an answer.');
   if (task.type === 'GPS' && !location) throw new HttpsError('invalid-argument', 'Your position is needed for this task.');
 
@@ -118,6 +120,9 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
     const key = keySnap?.data() as QuizAnswer | undefined;
     if (!key) throw new HttpsError('failed-precondition', 'This quiz has no answer set. Tell an organiser.');
     check = checkQuizAnswer(answer!, { quizType: task.quizType, ...key });
+  } else if (task.type === 'GPS') {
+    // A check-in counts without a photo; only an image is linked
+    if (!mediaType?.startsWith('image/')) mediaPath = undefined;
   } else if (mediaPath && mediaType === null) {
     throw new HttpsError('failed-precondition', 'Upload your photo or video first.');
   } else if (mediaPath && !mediaType?.startsWith(task.type === 'VIDEO' ? 'video/' : 'image/')) {

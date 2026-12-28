@@ -1,7 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router';
-import { LayoutDashboard } from 'lucide-react';
-import { EmptyState } from './components/ui/EmptyState';
 import { TeamCodeLogin } from './features/auth/TeamCodeLogin';
 import { GameMap } from './features/map/GameMap';
 import { TaskList } from './features/tasks/TaskList';
@@ -142,10 +140,6 @@ export function AppRoutes() {
         >
           <Route path="tasks/:id" element={null} />
         </Route>
-        <Route
-          path="/organiser"
-          element={<EmptyState Icon={LayoutDashboard} title="Organiser dashboard" text="Coming in a later release." />}
-        />
         <Route path="*" element={<Navigate to="/tasks" replace />} />
       </Routes>
     </>

@@ -69,6 +69,17 @@ describe('App when the event read fails', () => {
   });
 });
 
+describe('App and /organiser', () => {
+  it('sends a player who opens /organiser to the task list', async () => {
+    vi.mocked(getEventById).mockReset().mockResolvedValue(event);
+    useAuthStore.setState({ isAuthenticated: true, team, tenant });
+    renderAppAt('/organiser');
+
+    expect(await screen.findByTestId('path')).toHaveTextContent(/^\/tasks$/);
+    expect(screen.queryByRole('heading', { name: 'Organiser dashboard' })).not.toBeInTheDocument();
+  });
+});
+
 describe('App after joining from a join link with a wrong code', () => {
   it("doesn't say the player is already in a team after they fixed the code and joined", async () => {
     vi.mocked(getEventById).mockReset().mockResolvedValue(event);

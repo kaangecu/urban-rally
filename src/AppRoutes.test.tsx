@@ -110,12 +110,6 @@ describe('AppRoutes', () => {
     expect(screen.getByText('Map')).toBeInTheDocument();
   });
 
-  it('has an organiser placeholder', () => {
-    signIn();
-    renderAt('/organiser');
-    expect(screen.getByRole('heading', { name: 'Organiser dashboard' })).toBeInTheDocument();
-  });
-
   it('sends an unknown path to /tasks', () => {
     signIn();
     renderAt('/nope');

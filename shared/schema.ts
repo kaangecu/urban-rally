@@ -103,6 +103,7 @@ export interface Team extends MultiTenantEntity {
   // Game State
   score: number;
   completedTaskIds: string[]; // Task IDs they've completed
+  taskPoints?: Record<string, number>; // Points each completed task earned (submitTask, reviewSubmission)
   
   // Location Tracking (optional, for live leaderboard)
   lastKnownPosition?: {

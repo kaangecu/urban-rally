@@ -7,6 +7,7 @@ import { useWatchPosition } from '../../hooks/useWatchPosition';
 import { Alert } from '../../components/ui/Alert';
 import { TaskSubmission } from '../submissions/TaskSubmission';
 import { formatPoints } from '../../utils/format';
+import { pointsEarned } from '../../services/task.service';
 import { calculateDistance, formatDistance } from '../../utils/geo.utils';
 import { canCaptureTask, getTaskAction, getTaskTypeInfo } from '../../utils/taskTypes';
 import { Badge } from '../../components/ui/Badge';
@@ -89,7 +90,7 @@ export function TaskDetail() {
             <TaskTypeTag label={label} Icon={Icon} sponsored={!!task.sponsorName} />
             {task.difficulty && <DifficultyMeter level={DIFFICULTY_LEVEL[task.difficulty]} />}
             {isCompleted ? (
-              <Badge variant="done">{formatPoints(task.points)} earned</Badge>
+              <Badge variant="done">{formatPoints(team ? pointsEarned(team, task) : task.points)} earned</Badge>
             ) : (
               <Badge variant="points">{formatPoints(task.points, { signed: true })}</Badge>
             )}

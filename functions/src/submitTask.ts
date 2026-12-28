@@ -174,6 +174,7 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
     tx.update(teamSnap.ref, {
       score: FieldValue.increment(pointsAwarded),
       completedTaskIds: FieldValue.arrayUnion(taskId),
+      [`taskPoints.${taskId}`]: pointsAwarded,
       updatedAt: now,
     });
     tx.set(

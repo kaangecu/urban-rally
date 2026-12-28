@@ -65,6 +65,7 @@ export const reviewSubmission = onCall<unknown, Promise<{ status: Decision }>>(a
     tx.update(db.doc(`teams/${teamId}`), {
       score: FieldValue.increment(points),
       completedTaskIds: done > 0 ? FieldValue.arrayUnion(taskId) : FieldValue.arrayRemove(taskId),
+      [`taskPoints.${taskId}`]: done > 0 ? points : FieldValue.delete(),
       updatedAt: now,
     });
     tx.set(

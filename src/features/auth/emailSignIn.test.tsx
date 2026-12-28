@@ -20,7 +20,9 @@ async function askForLink(email: string) {
 }
 
 describe('email sign-in on the join screen', () => {
-  beforeEach(() => send.mockReset().mockResolvedValue(undefined));
+  beforeEach(() => {
+    send.mockReset().mockResolvedValue(undefined);
+  });
 
   it('sends a sign-in link and says what to do next', async () => {
     await askForLink('ada@example.com');

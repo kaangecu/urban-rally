@@ -11,6 +11,7 @@ const MESSAGES = {
   'wrong-email': 'That email does not match the sign-in link. Open the link again and check the address.',
   'email-in-use': 'This email already belongs to another player account, so it was not added to this one.',
   'other-device': 'Open this link on the phone you play on, in the same app you play in. That saves your email to your team.',
+  'no-account': 'No team has saved this email yet. Join with your team code, then save your email from the team menu.',
 } as const;
 
 /**
@@ -40,7 +41,7 @@ export function useEmailLinkSignIn() {
         // Drop the one-time code from the address bar
         window.history.replaceState(null, '', window.location.pathname);
         if (result === 'saved') show(SAVED, 'success');
-        if (result === 'expired' || result === 'wrong-email' || result === 'email-in-use' || result === 'other-device') {
+        if (result === 'expired' || result === 'wrong-email' || result === 'email-in-use' || result === 'other-device' || result === 'no-account') {
           show(MESSAGES[result], 'danger');
         }
       })

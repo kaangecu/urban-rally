@@ -28,6 +28,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
   const streamRef = useRef<MediaStream | null>(null);
   // Bumped on every new request and on cleanup; a stream that resolves for an older request is stopped at once
   const requestRef = useRef(0);
+  const retryTimerRef = useRef<number | undefined>(undefined);
 
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
@@ -91,7 +92,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
       } else if (name === 'OverconstrainedError') {
         errorMessage = 'Camera does not support the requested settings. Trying with basic settings...';
         // Retry with basic constraints
-        setTimeout(() => retryWithBasicConstraints(), 1000);
+        retryTimerRef.current = window.setTimeout(() => retryWithBasicConstraints(), 1000);
         return;
       }
       
@@ -132,6 +133,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
   // Stops the stream and any request still in flight
   const closeCamera = () => {
     requestRef.current++;
+    clearTimeout(retryTimerRef.current);
     stopCamera();
   };
 
@@ -182,7 +184,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture, onCance
   };
 
   const handleCancel = () => {
-    stopCamera();
+    closeCamera();
     onCancel();
   };
 

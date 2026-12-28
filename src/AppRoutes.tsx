@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 import { LayoutDashboard } from 'lucide-react';
 import { EmptyState } from './components/ui/EmptyState';
@@ -11,8 +11,20 @@ import { useTaskStore } from './store/taskStore';
 
 /** /join/:code from a QR code: the join screen with the code filled in */
 function JoinWithCode() {
+  // A join made on this screen, maybe after correcting the link's code
+  useEffect(
+    () =>
+      useAuthStore.subscribe((state) => {
+        if (state.team) joinedOnLinkScreen = true;
+      }),
+    [],
+  );
   return <TeamCodeLogin initialCode={useParams().code} />;
 }
+
+// Set by JoinWithCode, read once by AlreadyJoined: the URL still holds the
+// link's code, which isn't "another team's link" for a team that just joined
+let joinedOnLinkScreen = false;
 
 /**
  * /join/:code while signed in: right after joining (or the team's own QR) it
@@ -22,14 +34,16 @@ function AlreadyJoined() {
   const code = useParams().code ?? '';
   const team = useAuthStore((state) => state.team);
   const navigate = useNavigate();
+  const [justJoined] = useState(() => joinedOnLinkScreen);
   useEffect(() => {
-    if (team && code.toUpperCase() !== team.accessCode?.toUpperCase()) {
+    joinedOnLinkScreen = false;
+    if (team && !justJoined && code.toUpperCase() !== team.accessCode?.toUpperCase()) {
       useTaskStore
         .getState()
         .setNotice(`You're already in ${team.teamName || team.accessCode || 'a team'}. Log out to join another team.`, 'danger');
     }
     navigate('/tasks', { replace: true });
-  }, [code, team, navigate]);
+  }, [code, team, navigate, justJoined]);
   return null;
 }
 

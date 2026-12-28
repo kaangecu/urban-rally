@@ -33,7 +33,7 @@ export const appConfig = {
   
   // Game mechanics
   gpsAccuracyThreshold: 50, // meters
-  taskCompletionRadius: 30, // meters
+  taskCompletionRadius: 50, // meters, the same default as the task detail
   
   // Touch UI
   minTouchTargetSize: 44, // pixels

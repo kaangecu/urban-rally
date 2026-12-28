@@ -8,19 +8,23 @@ import type { CentreSource, StartView } from '../../store/mapStore';
 import { calculateDistance } from '../../utils/geo.utils';
 import { getTaskTypeInfo } from '../../utils/taskTypes';
 
-export type MarkerState = 'open' | 'in-range' | 'done' | 'locked';
+export type MarkerState = 'open' | 'in-range' | 'done' | 'locked' | 'expired';
 
 interface MarkerContext {
   completed: boolean;
   userLocation: GeoLocation | null;
   now?: Date;
+  /** The event's end; every task not done is closed after it */
+  eventEnd?: Date;
 }
 
-export function getMarkerState(task: Task, { completed, userLocation, now = new Date() }: MarkerContext): MarkerState {
+export function getMarkerState(task: Task, { completed, userLocation, now = new Date(), eventEnd }: MarkerContext): MarkerState {
   if (completed) return 'done';
   if (task.unlockAt && task.unlockAt > now) return 'locked';
+  if ((task.expiresAt && task.expiresAt <= now) || (eventEnd && eventEnd <= now)) return 'expired';
   if (userLocation && task.coordinates) {
-    const radius = task.radius ?? appConfig.taskCompletionRadius;
+    // || like the task detail, so a radius of 0 also falls back to the default
+    const radius = task.radius || appConfig.taskCompletionRadius;
     if (calculateDistance(userLocation, task.coordinates) <= radius) return 'in-range';
   }
   return 'open';

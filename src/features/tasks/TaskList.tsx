@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useEventStore } from '../../store/eventStore';
 import { useTaskStore } from '../../store/taskStore';
@@ -15,6 +15,9 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { TaskCard } from './TaskCard';
 import { ClipboardList } from 'lucide-react';
 import type { Event } from '../../../shared/schema';
+
+/** How far the player walks before the list is sorted again by distance */
+const RESORT_AFTER_M = 50;
 
 /** Empty-list text: the start time while the event hasn't started, else a general hint */
 function emptyListText(event: Event | null): string {
@@ -44,7 +47,12 @@ export function TaskList() {
   // Read once per event; App reads them too, for the map
   useEventTasks();
 
-  // Nearest first once the player's location is known
+  // Nearest first once the player's location is known. The order follows the
+  // spot of the last sort, so cards don't jump under a finger with every GPS fix.
+  const [sortFrom, setSortFrom] = useState(userLocation);
+  if (userLocation && (!sortFrom || calculateDistance(sortFrom, userLocation) > RESORT_AFTER_M)) {
+    setSortFrom(userLocation);
+  }
   const effectiveSort = userLocation ? 'distance' : sortBy;
 
   const filteredAndSortedTasks = useMemo(() => {
@@ -55,8 +63,8 @@ export function TaskList() {
         : filter === 'available'
           ? getIncompleteTasks(getAvailableTasks(tasks), team.completedTaskIds)
           : tasks;
-    return sortTasks(filtered, effectiveSort, userLocation);
-  }, [tasks, filter, effectiveSort, userLocation, team]);
+    return sortTasks(filtered, effectiveSort, sortFrom);
+  }, [tasks, filter, effectiveSort, sortFrom, team]);
 
   const stats = useMemo(() => {
     if (!team) return null;

@@ -105,3 +105,17 @@ describe('submitTask', () => {
     expect(result.outcome).toBe('completed');
   });
 });
+
+// #154: a refused upload to a path with no file is an error, not "already uploaded"
+describe('submitTask with a refused upload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows the player a message and does not call submitTask', async () => {
+    sdk.uploadImage.mockRejectedValue(Object.assign(new Error('refused'), { code: 'storage/upload-refused' }));
+
+    await expect(submitTask({ task: task('PHOTO'), team, file })).rejects.toThrow('could not be uploaded');
+    expect(sdk.callable).not.toHaveBeenCalled();
+  });
+});

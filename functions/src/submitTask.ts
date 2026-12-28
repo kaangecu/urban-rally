@@ -90,13 +90,13 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
   if (task.type === 'GPS' && !location) throw new HttpsError('invalid-argument', 'Your position is needed for this task.');
 
   // The event and the answer key or upload are read in one round trip
-  const [eventSnap, keySnap, mediaType] = await Promise.all([
+  const [eventSnap, keySnap, media] = await Promise.all([
     db.doc(`events/${eventId}`).get(),
     task.type === 'QUIZ' ? db.doc(`tasks/${taskId}/private/answer`).get() : undefined,
-    // The upload's content type, or null when nothing is there yet
+    // The upload's content type and time, or null when nothing is there yet
     mediaPath
       ? getStorage().bucket().file(mediaPath).getMetadata().then(
-          ([metadata]) => metadata.contentType ?? '',
+          ([metadata]) => ({ type: metadata.contentType ?? '', uploadedAt: new Date(metadata.updated ?? metadata.timeCreated ?? 0) }),
           (error: { code?: number }) => {
             if (error.code === 404) return null;
             throw error;
@@ -104,6 +104,7 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
         )
       : undefined,
   ]);
+  const mediaType = media === null ? null : media?.type;
 
   const now = new Date();
   const event = eventSnap.data();
@@ -144,6 +145,11 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
     // A rejected submission (F5) reopens the task, so it can be done again
     if (existing.exists && existing.get('status') !== 'rejected') {
       return { outcome: 'already-done', pointsAwarded: existing.get('pointsAwarded') ?? 0, isFuzzyMatch: false };
+    }
+    // A redo needs a new file: the rejected one is still at the same path (#154)
+    const rejectedAt = existing.exists ? toDate(existing.get('reviewedAt') ?? existing.get('updatedAt')) : undefined;
+    if (media && rejectedAt && media.uploadedAt <= rejectedAt) {
+      throw new HttpsError('failed-precondition', task.type === 'VIDEO' ? 'Record a new video: the last one was rejected.' : 'Take a new photo: the last one was rejected.');
     }
     const wrongSoFar = (tries?.get('wrong') as number | undefined) ?? 0;
     if (wrongSoFar >= MAX_QUIZ_TRIES) {

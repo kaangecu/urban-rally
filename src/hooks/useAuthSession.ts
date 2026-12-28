@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { getFirebaseAuth } from '../services/firebase.service';
 import { forgetEmailForLink } from '../services/emailLink';
@@ -26,14 +26,21 @@ export function useAuthSession() {
   const clear = useAuthStore((state) => state.logout);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [restoring, setRestoring] = useState(false);
+  // Counts auth changes and logouts, so a team read that lands after the
+  // session it was for has ended (logout, another sign-in) is dropped
+  const session = useRef(0);
 
   useEffect(() => {
     // Restores the team named in the token's teamId claim, if the store has another one
     const restoreTeam = async (user: User) => {
+      const mine = session.current;
+      const current = () => session.current === mine;
       let claims: Record<string, unknown>;
       try {
         ({ claims } = await getIdTokenResult(user));
+        if (!current()) return;
       } catch (error) {
+        if (!current()) return;
         // Offline with a token that needs a refresh: keep playing with the stored team
         console.warn('[useAuthSession] Could not read the token; keeping the stored team', error);
         return;
@@ -49,18 +56,24 @@ export function useAuthSession() {
         setRestoring(true);
         try {
           const loaded = await loadTeam(claimedTeamId);
+          if (!current()) return;
+          // Another team's tasks, event and map must not show under this one
+          if (useAuthStore.getState().team) clear();
           useAuthStore.getState().setTenant(loaded.tenant);
           useAuthStore.getState().setTeam(loaded.team);
         } catch (error) {
+          if (!current()) return;
           console.error('[useAuthSession] Could not load the team from the claim', error);
           clear();
         } finally {
-          setRestoring(false);
+          if (current()) setRestoring(false);
         }
       }
     };
 
     return onAuthStateChanged(getFirebaseAuth(), (user) => {
+      session.current += 1;
+      setRestoring(false);
       setSignedIn(!!user);
       if (!user) {
         clear();
@@ -76,6 +89,7 @@ export function useAuthSession() {
     if (logoutLosesTeam()) {
       await leaveTeam().catch((error) => console.error('[useAuthSession] leaveTeam failed', error));
     }
+    session.current += 1;
     clear();
     forgetEmailForLink();
     await signOut(getFirebaseAuth());

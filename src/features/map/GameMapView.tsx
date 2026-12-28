@@ -134,7 +134,7 @@ export function TaskPeek({ task, state, onClose }: { task: Task | null; state: M
           )}
         </div>
         {task.description && <p className="line-clamp-3">{task.description}</p>}
-        {closed && <p className="text-text-muted">{state === 'expired' ? 'This task has closed.' : 'This task opens later.'}</p>}
+        {closed && <p className="text-text-muted">{state === 'expired' ? 'This task has expired.' : 'This task opens later.'}</p>}
       </div>
     </Sheet>
   );

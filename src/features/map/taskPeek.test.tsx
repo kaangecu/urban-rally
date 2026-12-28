@@ -17,9 +17,9 @@ describe('TaskPeek on the map', () => {
     expect(useTaskStore.getState().selectedTask).toEqual(task);
   });
 
-  it("says an expired task has closed and doesn't start it", async () => {
+  it("says a task has expired and doesn't start it", async () => {
     render(<TaskPeek task={task} state="expired" onClose={() => {}} />);
-    expect(screen.getByText('This task has closed.')).toBeInTheDocument();
+    expect(screen.getByText('This task has expired.')).toBeInTheDocument();
     const open = screen.getByRole('button', { name: 'Open' });
     expect(open).toBeDisabled();
     await userEvent.click(open);

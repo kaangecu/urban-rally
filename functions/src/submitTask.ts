@@ -2,11 +2,10 @@ import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { submissionConverter } from '../../shared/converters';
-import { checkQuizAnswer, type QuizCheck } from '../../shared/quizValidation';
+import { checkQuizAnswer, MAX_QUIZ_ANSWER_LENGTH as MAX_ANSWER_LENGTH, type QuizCheck } from '../../shared/quizValidation';
 import { rushMinInstances } from './options';
 import type { QuizAnswer, Task, TaskSubmission } from '../../shared/schema';
 
-const MAX_ANSWER_LENGTH = 200;
 // Wrong quiz answers per team and task (blocking question 3). Without a
 // limit a team could try every multiple-choice option.
 export const MAX_QUIZ_TRIES = 3;

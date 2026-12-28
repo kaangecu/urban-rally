@@ -4,9 +4,11 @@
  *
  * - text: accents, case, punctuation and extra spaces are ignored, and a few
  *   typos are forgiven for 95% of the points (none for answers of 4 letters
- *   or fewer, 1 up to 8 letters, 2 above). Numeric answers are compared as numbers.
+ *   or fewer, 1 up to 8 letters, 2 above). ß matches ss, and ä, ö, ü match
+ *   both a, o, u and ae, oe, ue. Numeric answers are compared as numbers, and
+ *   the numbers inside a text answer ("Apollo 11") must match exactly.
  * - number: the first number in the answer ("368 m", "3,5") within the tolerance.
- * - multiple-choice: the exact choice, never fuzzy.
+ * - multiple-choice: the exact choice (case and spaces aside), never fuzzy.
  */
 
 import type { QuizAnswer, Task } from './schema';
@@ -20,6 +22,8 @@ export interface QuizCheck {
 }
 
 export const FUZZY_POINTS_MULTIPLIER = 0.95;
+/** Longest answer submitTask takes; the quiz field stops there too. */
+export const MAX_QUIZ_ANSWER_LENGTH = 200;
 
 const CORRECT: QuizCheck = { isCorrect: true, isFuzzyMatch: false, pointsMultiplier: 1 };
 const WRONG: QuizCheck = { isCorrect: false, isFuzzyMatch: false, pointsMultiplier: 0 };
@@ -28,8 +32,13 @@ const WRONG: QuizCheck = { isCorrect: false, isFuzzyMatch: false, pointsMultipli
 // grouping, the other separator is the decimal point (1,000.5 and 1.000,5).
 const NUMBER = /-?\d{1,3}(?:([.,])\d{3}(?!\d))(?:\1\d{3}(?!\d))*(?:(?!\1)[.,]\d+)?|-?\d+(?:[.,]\d+)?/;
 
+const NUMBERS = new RegExp(NUMBER.source, 'g');
+const UMLAUTS: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue' };
+
 export function normalizeAnswer(value: string): string {
   return value
+    .toLowerCase()
+    .replaceAll('ß', 'ss')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
@@ -43,6 +52,28 @@ function parseNumber(value: string | number): number | undefined {
   if (!match) return undefined;
   const digits = match[1] ? match[0].replaceAll(match[1], '') : match[0];
   return Number(digits.replace(',', '.'));
+}
+
+/**
+ * The numbers in a text answer, and the answer with each number replaced by
+ * 0, so words can be matched fuzzily and numbers exactly. A minus right after
+ * a letter or digit is a hyphen ("Apollo-11"), not a sign.
+ */
+function splitNumbers(value: string): { words: string; numbers: number[] } {
+  const numbers: number[] = [];
+  const words = value.replace(NUMBERS, (match, _separator, offset: number) => {
+    const hyphen = match.startsWith('-') && /[\p{L}\p{N}]/u.test(value[offset - 1] ?? '');
+    numbers.push(parseNumber(hyphen ? match.slice(1) : match)!);
+    return hyphen ? '- 0 ' : ' 0 ';
+  });
+  return { words, numbers };
+}
+
+/** The spellings a text answer can be matched as: umlauts as plain vowels and as ae, oe, ue. */
+function spellings(value: string): string[] {
+  const plain = normalizeAnswer(value);
+  const umlauts = normalizeAnswer(value.normalize('NFC').toLowerCase().replace(/[äöü]/g, (c) => UMLAUTS[c]));
+  return plain === umlauts ? [plain] : [plain, umlauts];
 }
 
 function isNumeric(value: string | number): boolean {
@@ -75,7 +106,9 @@ function checkNumber(answer: string, correct: string | number, tolerance = 0): Q
   const given = parseNumber(answer);
   const expected = parseNumber(correct);
   if (given === undefined || expected === undefined) return WRONG;
-  return Math.abs(given - expected) <= tolerance ? CORRECT : WRONG;
+  // Allow for rounding: 1.0 - 1.1 is 0.10000000000000009, not 0.1
+  const slack = 1e-9 * Math.max(1, Math.abs(expected));
+  return Math.abs(given - expected) <= tolerance + slack ? CORRECT : WRONG;
 }
 
 export function checkQuizAnswer(answer: string, question: QuizQuestion): QuizCheck {
@@ -83,14 +116,23 @@ export function checkQuizAnswer(answer: string, question: QuizQuestion): QuizChe
 
   if (quizType === 'number') return checkNumber(answer, quizCorrectAnswer, quizTolerance);
 
-  const given = normalizeAnswer(answer);
-  const expected = normalizeAnswer(String(quizCorrectAnswer));
-  if (!given) return WRONG;
-  if (given === expected) return CORRECT;
-  if (quizType === 'multiple-choice') return WRONG;
+  if (quizType === 'multiple-choice') {
+    const choice = (value: string) => value.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+    return choice(answer) && choice(answer) === choice(String(quizCorrectAnswer)) ? CORRECT : WRONG;
+  }
   if (isNumeric(quizCorrectAnswer)) return checkNumber(answer, quizCorrectAnswer, quizTolerance);
 
-  return editDistance(given, expected) <= allowedTypos(expected)
-    ? { isCorrect: true, isFuzzyMatch: true, pointsMultiplier: FUZZY_POINTS_MULTIPLIER }
-    : WRONG;
+  const given = splitNumbers(answer);
+  const expected = splitNumbers(String(quizCorrectAnswer));
+  if (!normalizeAnswer(answer)) return WRONG;
+  if (given.numbers.join() !== expected.numbers.join()) return WRONG;
+
+  const givenSpellings = spellings(given.words);
+  const expectedSpellings = spellings(expected.words);
+  if (givenSpellings.some((g) => expectedSpellings.includes(g))) return CORRECT;
+
+  const close = givenSpellings.some((g) =>
+    expectedSpellings.some((e) => editDistance(g, e) <= allowedTypos(e)),
+  );
+  return close ? { isCorrect: true, isFuzzyMatch: true, pointsMultiplier: FUZZY_POINTS_MULTIPLIER } : WRONG;
 }

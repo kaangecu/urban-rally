@@ -1,4 +1,10 @@
+import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
+
+// Claude cloud sessions ship their own browser build, which doesn't match the
+// one this Playwright version downloads (#172), so use it when it is there
+const CLOUD_HEADLESS_SHELL = '/opt/pw-browsers/chromium_headless_shell';
+const chromiumPath = process.env.PW_CHROMIUM_PATH ?? (existsSync(CLOUD_HEADLESS_SHELL) ? CLOUD_HEADLESS_SHELL : undefined);
 
 /**
  * Smoke E2E (#138): Chromium only, against a built app in emulator mode on the
@@ -17,7 +23,7 @@ export default defineConfig({
     serviceWorkers: 'block',
     trace: 'off',
     // No location permission: the map can only centre on the event, so a wrong or stale area shows up
-    launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
+    launchOptions: chromiumPath ? { executablePath: chromiumPath } : {},
   },
   projects: [{ name: 'chromium', use: { ...devices['Pixel 7'] } }],
   webServer: {

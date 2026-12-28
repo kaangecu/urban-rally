@@ -4,6 +4,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { teamConverter } from '../../shared/converters';
 import { generateJoinCode } from '../../shared/joinCode';
 import type { Event, Team } from '../../shared/schema';
+import { syncTeamClaims } from './claims';
 import { isDocId, requireAnyStaff, requireStaff } from './staff';
 
 // F4 (#86). Codes and membership are server-only (firestore.rules), so staff
@@ -48,6 +49,12 @@ export const createTeams = onCall<unknown, Promise<{ teams: CreatedTeam[] }>>(as
   const event = (await db.doc(`events/${eventId}`).get()).data() as Omit<Event, 'id'> | undefined;
   if (!event) throw new HttpsError('not-found', 'Unknown event.');
   requireStaff(request, event.tenantId);
+  if (event.maxTeams !== undefined) {
+    const existing = (await db.collection('teams').where('eventId', '==', eventId).count().get()).data().count;
+    if (existing + trimmed.length > event.maxTeams) {
+      throw new HttpsError('failed-precondition', `This event allows ${event.maxTeams} teams and has ${existing}.`);
+    }
+  }
 
   const taken = new Set<string>();
   const now = new Date();
@@ -98,12 +105,17 @@ export const moveMember = onCall<unknown, Promise<{ teamId: string }>>(async (re
   const db = getFirestore();
   const fromRef = db.doc(`teams/${fromTeamId}`);
   const toRef = db.doc(`teams/${toTeamId}`);
+  // Checked before the move, so a missing account saves nothing
+  await getAuth().getUser(uid).catch(() => {
+    throw new HttpsError('not-found', 'This player has no account any more.');
+  });
 
-  const tenantId = await db.runTransaction(async (tx) => {
+  await db.runTransaction(async (tx) => {
     const [from, to] = await Promise.all([tx.get(fromRef), tx.get(toRef)]);
     if (!from.exists || !to.exists) throw new HttpsError('not-found', 'Unknown team.');
     requireStaff(request, from.get('tenantId'));
     requireStaff(request, to.get('tenantId'));
+    if (!to.get('isActive')) throw new HttpsError('failed-precondition', 'That team is switched off.');
     if (from.get('eventId') !== to.get('eventId')) {
       throw new HttpsError('failed-precondition', 'Players can only move within one event.');
     }
@@ -119,12 +131,9 @@ export const moveMember = onCall<unknown, Promise<{ teamId: string }>>(async (re
     tx.create(toRef.collection('members').doc(uid), { ...member.data(), teamId: toTeamId, updatedAt: now });
     tx.update(fromRef, { memberCount: FieldValue.increment(-1), updatedAt: now });
     tx.update(toRef, { memberCount: FieldValue.increment(1), updatedAt: now });
-    tx.set(db.doc(`joinAttempts/${uid}`), { teamId: toTeamId }, { merge: true });
-    return to.get('tenantId') as string;
+    tx.set(db.doc(`joinAttempts/${uid}`), { teamId: toTeamId, leftTeamId: FieldValue.delete() }, { merge: true });
   });
 
-  const auth = getAuth();
-  const claims = (await auth.getUser(uid)).customClaims ?? {};
-  await auth.setCustomUserClaims(uid, { ...claims, teamId: toTeamId, tenantId });
+  await syncTeamClaims(uid);
   return { teamId: toTeamId };
 });

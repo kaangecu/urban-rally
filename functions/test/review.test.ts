@@ -165,3 +165,14 @@ describe('reviewSubmission', () => {
     expect((await db.doc(`leaderboard/${EVENT}/entries/${teamId}`).get()).data()).toMatchObject({ score: 25, tasksCompleted: 2 });
   });
 });
+
+describe('reviewSubmission: points per task (#168)', () => {
+  it('a reject clears the task from the team\'s points per task and a re-approve puts it back', async () => {
+    const { teamId, submissionId } = await scoredTeam();
+    await db.doc(`teams/${teamId}`).update({ taskPoints: { 'review-photo': 20, 'other-task': 5 } });
+    await review({ submissionId, decision: 'rejected' }, organiser);
+    expect((await read(teamId, submissionId)).team.taskPoints).toEqual({ 'other-task': 5 });
+    await review({ submissionId, decision: 'approved' }, organiser);
+    expect((await read(teamId, submissionId)).team.taskPoints).toEqual({ 'review-photo': 20, 'other-task': 5 });
+  });
+});

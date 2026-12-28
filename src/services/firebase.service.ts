@@ -15,7 +15,9 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
-  connectFirestoreEmulator
+  connectFirestoreEmulator,
+  terminate,
+  clearIndexedDbPersistence
 } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
@@ -30,6 +32,17 @@ let auth: Auth;
 let db: Firestore;
 let storage: FirebaseStorage;
 let functions: Functions;
+let useEmulator = false;
+
+// Offline-first: documents are cached in IndexedDB and shared by every
+// open tab (replaces the deprecated enableIndexedDbPersistence, which
+// worked in the first tab only). Browsers without IndexedDB fall back to memory.
+const startFirestore = () => {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  });
+  if (useEmulator) connectFirestoreEmulator(db, 'localhost', 8080);
+};
 
 /**
  * Initialize Firebase with offline persistence
@@ -37,7 +50,7 @@ let functions: Functions;
  */
 export const initializeFirebase = async (): Promise<void> => {
   try {
-    const useEmulator = import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true';
+    useEmulator = import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true';
 
     // The emulators run as a demo- project (npm run emulators), which can
     // never reach a real Firebase service. Auth needs some API key, so a
@@ -52,13 +65,8 @@ export const initializeFirebase = async (): Promise<void> => {
     // localStorage) by default, and picks up a session saved in either
     auth = getAuth(app);
 
-    // Offline-first: documents are cached in IndexedDB and shared by every
-    // open tab (replaces the deprecated enableIndexedDbPersistence, which
-    // worked in the first tab only). Browsers without IndexedDB fall back to memory.
-    db = initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-    });
-    
+    startFirestore();
+
     // Initialize Storage
     storage = getStorage(app);
 
@@ -68,7 +76,6 @@ export const initializeFirebase = async (): Promise<void> => {
     // Connect to the local emulators in development (npm run emulators)
     if (useEmulator) {
       connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
-      connectFirestoreEmulator(db, 'localhost', 8080);
       connectStorageEmulator(storage, 'localhost', 9199);
       connectFunctionsEmulator(functions, 'localhost', 5001);
       console.log('🔧 Connected to Auth, Firestore, Storage and Functions emulators');
@@ -79,6 +86,23 @@ export const initializeFirebase = async (): Promise<void> => {
     console.error('❌ Firebase initialization failed:', error);
     throw error;
   }
+};
+
+/**
+ * Logout on a shared phone: deletes Firestore's IndexedDB cache, which still
+ * holds the last team's documents (its join code too), and starts a fresh
+ * Firestore, so the next team can join without a reload.
+ */
+export const clearFirestoreCache = async (): Promise<void> => {
+  const old = db;
+  await terminate(old);
+  try {
+    await clearIndexedDbPersistence(old);
+  } catch (error) {
+    // Another open tab of the app still uses the cache
+    console.warn('[firebase] Could not clear the Firestore cache', error);
+  }
+  startFirestore();
 };
 
 /**

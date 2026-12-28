@@ -116,3 +116,54 @@ test('a slow task read still ends on the event area with markers', async ({ page
   expect(await markersInView(page)).toBeGreaterThan(0);
   expect(delayed).toBeGreaterThan(0);
 });
+
+/** Everything the app keeps in IndexedDB (Firestore's cache), as one string */
+async function indexedDbText(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    const dump: unknown[] = [];
+    for (const { name } of await indexedDB.databases()) {
+      if (!name) continue;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      for (const store of Array.from(db.objectStoreNames)) {
+        const rows = await new Promise<unknown[]>((resolve, reject) => {
+          const request = db.transaction(store).objectStore(store).getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        dump.push(rows);
+      }
+      db.close();
+    }
+    return JSON.stringify(dump);
+  });
+}
+
+// #167: on a shared phone the next player must not find the last team's join code in storage
+test("logout empties the cache of the last team's join code, and a second team joins without a reload", async ({ page }) => {
+  const code = await codeOf('team-1');
+  await join(page, 'team-1', 'Cleo');
+  await expect(page.getByText('Brandenburg Gate')).toBeVisible();
+  await expect.poll(() => indexedDbText(page)).toContain(code);
+
+  await page.getByRole('button', { name: /team menu/i }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: /^log out/i }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect.poll(() => indexedDbText(page)).not.toContain(code);
+
+  // Same page, no reload: type the second team's code
+  await page.getByRole('textbox', { name: /team access code/i }).fill(await codeOf('harbour-team-1'));
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await page.getByRole('textbox', { name: /display name/i }).fill('Dan');
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await page.getByRole('checkbox', { name: /terms of service/i }).check();
+  await page.getByRole('checkbox', { name: /privacy policy/i }).check();
+  await page.getByRole('button', { name: /^Join/ }).click();
+  await expect(page.getByText('Harbour Hawks').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Elbphilharmonie')).toBeVisible({ timeout: 15_000 });
+});

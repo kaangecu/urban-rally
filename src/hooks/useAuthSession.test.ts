@@ -11,6 +11,7 @@ const auth = vi.hoisted(() => ({
   loadTeam: vi.fn(),
   leaveTeam: vi.fn(),
   currentUser: null as { isAnonymous: boolean } | null,
+  clearFirestoreCache: vi.fn(),
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -28,6 +29,7 @@ vi.mock('../services/team.service', () => ({ loadTeam: auth.loadTeam, leaveTeam:
 
 vi.mock('../services/firebase.service', () => ({
   getFirebaseAuth: () => ({ currentUser: auth.currentUser }),
+  clearFirestoreCache: auth.clearFirestoreCache,
 }));
 
 const { useAuthSession } = await import('./useAuthSession');
@@ -51,6 +53,7 @@ describe('useAuthSession', () => {
     auth.loadTeam.mockReset();
     auth.leaveTeam.mockReset().mockResolvedValue(undefined);
     auth.currentUser = null;
+    auth.clearFirestoreCache.mockReset().mockResolvedValue(undefined);
   });
 
   it('gives the seat back before an anonymous player logs out', async () => {
@@ -224,5 +227,25 @@ describe('useAuthSession', () => {
     expect(useTaskStore.getState().tasks).toEqual([]);
     expect(useEventStore.getState().event).toBeNull();
     expect(useMapStore.getState().center).toBeNull();
+  });
+
+  // #167: the next player must not find this team's documents in the cache
+  it('empties the Firestore cache after signing out', async () => {
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(auth.clearFirestoreCache).toHaveBeenCalledOnce();
+    expect(auth.signOut.mock.invocationCallOrder[0]).toBeLessThan(auth.clearFirestoreCache.mock.invocationCallOrder[0]);
+  });
+
+  it('still logs out when the cache cannot be emptied', async () => {
+    auth.clearFirestoreCache.mockRejectedValue(new Error('blocked'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useAuthSession());
+
+    await act(() => result.current.logout());
+
+    expect(useAuthStore.getState().team).toBeNull();
   });
 });

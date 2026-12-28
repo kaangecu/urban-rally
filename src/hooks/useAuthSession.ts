@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getIdTokenResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { getFirebaseAuth } from '../services/firebase.service';
+import { clearFirestoreCache, getFirebaseAuth } from '../services/firebase.service';
 import { forgetEmailForLink } from '../services/emailLink';
 import { leaveTeam, loadTeam } from '../services/team.service';
 import { useAuthStore } from '../store/authStore';
@@ -93,6 +93,12 @@ export function useAuthSession() {
     clear();
     forgetEmailForLink();
     await signOut(getFirebaseAuth());
+    // The cache still holds this team's documents, its join code too
+    try {
+      await clearFirestoreCache();
+    } catch (error) {
+      console.error('[useAuthSession] Could not clear the Firestore cache', error);
+    }
   };
 
   let status: AuthStatus = 'loading';

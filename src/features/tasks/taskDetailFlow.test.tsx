@@ -134,7 +134,7 @@ describe('After a successful submit', () => {
     open(gate);
     expect(screen.getByRole('dialog', { name: 'Gate' })).toBeInTheDocument();
     expect(screen.getByText('80 pts earned')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take photo' })).not.toBeInTheDocument();
   });
 });
 

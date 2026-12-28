@@ -29,7 +29,10 @@ interface TaskState {
   setFilter: (filter: 'all' | 'available' | 'completed') => void;
   setSortBy: (sortBy: 'points' | 'distance' | 'difficulty') => void;
   setUploadingTaskId: (uploadingTaskId: string | null) => void;
-  recordQuizMiss: (taskId: string, answer: string | number) => void;
+  /** attempts: the tries used so far as the server counts them; one more than before when left out */
+  recordQuizMiss: (taskId: string, answer: string | number, attempts?: number) => void;
+  /** The server's count of tries used, e.g. none left after a reload */
+  setQuizAttempts: (taskId: string, attempts: number) => void;
   clearTasks: () => void;
   setNotice: (notice: string | null, tone?: 'success' | 'danger') => void;
 }
@@ -85,16 +88,24 @@ export const useTaskStore = create<TaskState>((set) => ({
   setNotice: (notice, noticeTone = 'success') => set({ notice, noticeTone }),
   setUploadingTaskId: (uploadingTaskId) => set({ uploadingTaskId }),
 
-  recordQuizMiss: (taskId, answer) =>
+  recordQuizMiss: (taskId, answer, attempts) =>
     set((state) => {
       const current = state.quizProgress[taskId] ?? { attempts: 0, wrong: [] };
       return {
         quizProgress: {
           ...state.quizProgress,
-          [taskId]: { attempts: current.attempts + 1, wrong: [...current.wrong, answer] },
+          [taskId]: { attempts: attempts ?? current.attempts + 1, wrong: [...current.wrong, answer] },
         },
       };
     }),
+
+  setQuizAttempts: (taskId, attempts) =>
+    set((state) => ({
+      quizProgress: {
+        ...state.quizProgress,
+        [taskId]: { attempts, wrong: state.quizProgress[taskId]?.wrong ?? [] },
+      },
+    })),
 
   clearTasks: () =>
     set({

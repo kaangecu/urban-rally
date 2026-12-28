@@ -5,7 +5,9 @@ import type { Task } from '../../../shared/schema';
 import { CameraCapture } from './CameraCapture';
 import { VideoCapture } from './VideoCapture';
 import { QuizInput } from './QuizInput';
-import { submitTask, verifyGPSLocation, type SubmitOutcome } from '../../services/submission.service';
+import { submitTask, type SubmitOutcome } from '../../services/submission.service';
+import { calculateDistance, isTooFar } from '../../utils/geo.utils';
+import { Alert } from '../../components/ui/Alert';
 import { useAuthStore } from '../../store/authStore';
 import { useTaskStore } from '../../store/taskStore';
 import { submissionFailed } from '../../utils/messages';
@@ -27,6 +29,14 @@ const NO_MISSES: (string | number)[] = [];
 
 type SubmissionState = 'idle' | 'capture' | 'uploading' | 'success' | 'error' | 'failed';
 
+// The phone gets this long to find a position before the check-in says so
+const LOCATION_TIMEOUT_MS = 20_000;
+const LOCATION_ERRORS = {
+  denied: { title: 'Turn on location to check in', text: 'Allow location for this site in your browser settings, then open the task again.' },
+  unavailable: { title: "Couldn't find your location", text: 'Move under open sky, then open the task again.' },
+  unsupported: { title: "This browser can't share your location", text: 'Open the game in your phone\'s browser to check in.' },
+};
+
 export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, onSuccess, onSendFailed, onCancel }) => {
   const { team, tenant, setTeam } = useAuthStore();
   // The detail's primary button already confirmed, so capture opens at once
@@ -35,6 +45,10 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
   const [uploadProgress, setUploadProgress] = useState(0);
   const [userLocation, setUserLocation] = useState<GeolocationPosition | null>(null);
   const [distanceFromTask, setDistanceFromTask] = useState<number | null>(null);
+  // A check-in needs a position, so without one it stops before the camera opens
+  const [locationError, setLocationError] = useState<keyof typeof LOCATION_ERRORS | null>(() =>
+    task.type === 'GPS' && !navigator.geolocation ? 'unsupported' : null
+  );
   // Check-ins wait for the location check before the camera opens, so a late fix can't pull the player out mid-shot
   const [locationChecked, setLocationChecked] = useState(() => task.type !== 'GPS' || !navigator.geolocation);
   
@@ -60,6 +74,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
   const maxQuizAttempts = 3;
   const quizProgress = useTaskStore((s) => s.quizProgress[task.id]);
   const recordQuizMiss = useTaskStore((s) => s.recordQuizMiss);
+  const setQuizAttempts = useTaskStore((s) => s.setQuizAttempts);
   const quizAttempts = quizProgress?.attempts ?? 0;
   const wrongAnswers = quizProgress?.wrong ?? NO_MISSES;
   const quizFailed = task.type === 'QUIZ' && (state === 'failed' || quizAttempts >= maxQuizAttempts);
@@ -81,14 +96,13 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
           setUserLocation(position);
           
           if (task.coordinates) {
-            const distance = verifyGPSLocation(
+            const distance = calculateDistance(
               { lat: position.coords.latitude, lng: position.coords.longitude },
-              task.coordinates,
-              task.radius || 50
+              task.coordinates
             );
-            
-            if (task.type === 'GPS' && !distance.isValid) {
-              setDistanceFromTask(distance.distance);
+            // Same rule as the detail, so a check-in it allows isn't refused here
+            if (task.type === 'GPS' && isTooFar(distance, position.coords.accuracy ?? 0, task.radius || 50)) {
+              setDistanceFromTask(Math.round(distance));
               // Only leave capture; never interrupt an upload or a result
               setState((current) => (current === 'capture' ? 'idle' : current));
             }
@@ -97,10 +111,13 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
         },
         (err) => {
           console.error('Error getting location:', err);
-          if (task.type === 'GPS') setError('Unable to get your location. Please enable location services.');
+          if (task.type === 'GPS') {
+            setLocationError(err.code === 1 ? 'denied' : 'unavailable');
+            setState((current) => (current === 'capture' ? 'idle' : current));
+          }
           setLocationChecked(true);
         },
-        { enableHighAccuracy: true }
+        { enableHighAccuracy: true, timeout: LOCATION_TIMEOUT_MS }
       );
     }
   }, [task]);
@@ -114,7 +131,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
     if (result.team) setTeam(result.team);
     setState('success');
     if (result.outcome === 'already-done') {
-      setError('✅ You have already completed this task!');
+      setError('Your team already did this task.');
       setTimeout(() => finish(null), 2000);
       return;
     }
@@ -122,11 +139,15 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
     setTimeout(() => finish(result.pointsAwarded), 1500);
   };
 
+  // A double tap on "Use photo" hands over two files before the screen changes; only the first is sent
+  const sendingRef = useRef(false);
   const handleMediaCapture = async (kind: 'photo' | 'video', file: File) => {
     if (!team || !tenant) {
       setError('Missing authentication data');
       return;
     }
+    if (sendingRef.current) return;
+    sendingRef.current = true;
 
     setLastFile({ kind, file });
     setUploadProgress(0);
@@ -145,6 +166,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
       setState('error');
       if (leftRef.current) onSendFailed?.();
     } finally {
+      sendingRef.current = false;
       setUploadingTaskId(null);
     }
   };
@@ -171,8 +193,10 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
       const result = await submitTask({ task, team, answer: String(answer), location });
 
       if (result.outcome === 'wrong') {
-        recordQuizMiss(task.id, answer);
-        setState(quizAttempts + 1 < maxQuizAttempts ? 'capture' : 'failed');
+        // The server counts tries per team, across phones and reloads
+        const used = result.attemptsLeft !== undefined ? maxQuizAttempts - result.attemptsLeft : quizAttempts + 1;
+        recordQuizMiss(task.id, answer, used);
+        setState(used < maxQuizAttempts ? 'capture' : 'failed');
         return;
       }
 
@@ -180,12 +204,18 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
       if (result.outcome === 'completed') {
         setError(
           result.isFuzzyMatch
-            ? `✅ Correct! ${formatPoints(result.pointsAwarded, { signed: true })} (typo forgiven)`
-            : `✅ Correct! ${formatPoints(result.pointsAwarded, { signed: true })}`
+            ? 'Correct! A small typo was forgiven.'
+            : 'Correct!'
         );
       }
     } catch (err) {
       console.error('Error submitting quiz:', err);
+      // The team used its tries, maybe on another phone or before a reload: the quiz is over
+      if ((err as { code?: string }).code === 'resource-exhausted') {
+        setQuizAttempts(task.id, maxQuizAttempts);
+        setState('failed');
+        return;
+      }
       const message = err instanceof Error ? err.message : '';
       setError(message && !message.startsWith('Could not send') ? message : submissionFailed('answer'));
       setState('error');
@@ -246,8 +276,13 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
 
     if (!locationChecked) {
       return (
-        <div role="status" className="fixed inset-0 z-[110] grid place-items-center bg-scrim text-text">
-          <p className="px-6 py-4 rounded-card bg-surface-raised border border-line">Checking your location…</p>
+        <div className="fixed inset-0 z-[110] grid place-items-center bg-scrim text-text">
+          <div className="flex flex-col gap-3 px-6 py-4 rounded-card bg-surface-raised border border-line">
+            <p role="status">Checking your location…</p>
+            <Button variant="secondary" block onClick={onCancel}>
+              Cancel
+            </Button>
+          </div>
         </div>
       );
     }
@@ -292,6 +327,12 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
         </div>
       )}
 
+      {state === 'idle' && locationError && (
+        <div className="mb-4">
+          <Alert variant="warning" title={LOCATION_ERRORS[locationError].title} text={LOCATION_ERRORS[locationError].text} />
+        </div>
+      )}
+
       {/* Error Message */}
       {state === 'error' && error && (
         <div role="alert" className="mb-4 p-4 rounded-xl border border-red-500/30 bg-red-950/30 flex items-start gap-3">
@@ -312,10 +353,14 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
             <div className="absolute inset-0 bg-green-500/30 blur-3xl rounded-full" />
             <CheckCircle className="relative w-16 h-16 sm:w-20 sm:h-20 text-green-400 mx-auto mb-4" />
           </div>
-          <h3 className="text-xl sm:text-2xl font-bold text-white mb-2">Task Completed!</h3>
-          <div className="inline-block bg-gradient-to-r from-green-500 to-emerald-600 px-6 py-3 rounded-full shadow-[0_0_20px_-3px_rgba(34,197,94,0.6)]">
-            <p className="text-white font-bold text-lg">{formatPoints(awardedPoints ?? task.points, { signed: true })}</p>
-          </div>
+          {/* The quiz verdict, or that a teammate was first */}
+          <h3 className="text-xl sm:text-2xl font-bold text-white mb-2">{error ?? 'Task Completed!'}</h3>
+          {/* No points pill when a teammate was first */}
+          {awardedPoints !== null && (
+            <div className="inline-block bg-gradient-to-r from-green-500 to-emerald-600 px-6 py-3 rounded-full shadow-[0_0_20px_-3px_rgba(34,197,94,0.6)]">
+              <p className="text-white font-bold text-lg">{formatPoints(awardedPoints, { signed: true })}</p>
+            </div>
+          )}
         </div>
       )}
 
@@ -340,7 +385,7 @@ export const TaskSubmission: React.FC<TaskSubmissionProps> = ({ task, onSent, on
         </div>
       )}
 
-      {/* Too far: the only idle case, until the detail checks distance itself */}
+      {/* Too far, or no position for a check-in */}
       {state === 'idle' && (
         <button
           onClick={onCancel}

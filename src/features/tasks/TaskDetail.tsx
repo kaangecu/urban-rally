@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Camera, Lock, MapPin, Navigation, PenLine, Star, Video, type LucideIcon } from 'lucide-react';
+import { Camera, MapPin, Navigation, PenLine, Star, Video, type LucideIcon } from 'lucide-react';
 import { useTaskStore } from '../../store/taskStore';
 import { useAuthStore } from '../../store/authStore';
 import { useMapStore } from '../../store/mapStore';
@@ -7,7 +7,7 @@ import { useWatchPosition } from '../../hooks/useWatchPosition';
 import { Alert } from '../../components/ui/Alert';
 import { TaskSubmission } from '../submissions/TaskSubmission';
 import { formatPoints } from '../../utils/format';
-import { calculateDistance, formatDistance } from '../../utils/geo.utils';
+import { calculateDistance, formatDistance, isTooFar } from '../../utils/geo.utils';
 import { canCaptureTask, getTaskAction, getTaskTypeInfo } from '../../utils/taskTypes';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -33,6 +33,13 @@ export function TaskDetail() {
   const userLocation = useMapStore((state) => state.userLocation);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const tooFarId = useId();
+  // This component stays mounted, so a new or closed task (also by the back button) starts on its detail again
+  const selectedId = selectedTask?.id ?? null;
+  const [shownId, setShownId] = useState(selectedId);
+  if (shownId !== selectedId) {
+    setShownId(selectedId);
+    setIsSubmitting(false);
+  }
 
   const isCheckIn = selectedTask?.type === 'GPS' || selectedTask?.type === 'GPS_LOCATION';
   const isCompleted = (selectedTask && team?.completedTaskIds.includes(selectedTask.id)) || false;
@@ -46,8 +53,7 @@ export function TaskDetail() {
   const here = watched.position ?? userLocation;
   const distance = here && task.coordinates ? calculateDistance(here, task.coordinates) : null;
   const radius = task.radius || 50;
-  // Only block when even the most generous reading of the fix is out of range; the server re-checks anyway
-  const tooFar = isCheckIn && distance !== null && distance - watched.accuracy > radius;
+  const tooFar = isCheckIn && distance !== null && isTooFar(distance, watched.accuracy, radius);
   const close = () => setSelectedTask(null);
   const sending = uploadingTaskId === task.id;
 
@@ -140,17 +146,13 @@ export function TaskDetail() {
           {task.hints && task.hints.length > 0 && (
             <section>
               <h3 className="font-display text-label font-semibold uppercase text-text-muted">Hints</h3>
+              {/* Buying a hint needs the server to take the points, which doesn't exist yet */}
+              <p className="mt-1 text-sm text-text-muted">Hints can't be unlocked yet.</p>
               <ul className="flex flex-col gap-2 mt-2">
                 {task.hints.map((hint, index) => (
-                  <li key={hint.id} className="flex items-center justify-between gap-3 p-3 rounded-control bg-surface border border-line">
-                    <span className="flex flex-col">
-                      <span className="font-bold text-text">Hint {index + 1}</span>
-                      <span className="font-mono text-sm text-text-muted">Costs {formatPoints(hint.cost)}</span>
-                    </span>
-                    <Button variant="secondary">
-                      <Lock className="size-4" aria-hidden="true" />
-                      Unlock
-                    </Button>
+                  <li key={hint.id} className="flex flex-col p-3 rounded-control bg-surface border border-line">
+                    <span className="font-bold text-text">Hint {index + 1}</span>
+                    <span className="font-mono text-sm text-text-muted">Costs {formatPoints(hint.cost)}</span>
                   </li>
                 ))}
               </ul>
@@ -159,8 +161,9 @@ export function TaskDetail() {
         </div>
       </Sheet>
 
-      {/* Capture opens straight from the primary button */}
-      {isSubmitting && !isCompleted && (
+      {/* Capture opens straight from the primary button. It stays open once the
+          new team marks the task done, so its success screen shows and then closes it */}
+      {isSubmitting && (
         <TaskSubmission
           task={task}
           onSent={(points) => {

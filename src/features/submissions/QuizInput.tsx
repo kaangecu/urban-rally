@@ -75,7 +75,7 @@ export const QuizInput: React.FC<QuizInputProps> = ({
       >
         <div className="flex items-start gap-3">
           <XCircle className="size-6 shrink-0 text-danger-text" aria-hidden="true" />
-          <p>That was the last try, so this quiz gives no points. Pick another task to keep scoring.</p>
+          <p>No tries left, so this quiz gives no points. Pick another task to keep scoring.</p>
         </div>
       </Sheet>
     );

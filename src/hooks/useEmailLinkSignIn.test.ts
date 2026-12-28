@@ -22,3 +22,16 @@ describe('useEmailLinkSignIn without a team on this phone', () => {
     expect(useTaskStore.getState().notice).toBeNull();
   });
 });
+
+describe('useEmailLinkSignIn for a link asked for on the join screen', () => {
+  // #165
+  it('says when no team has saved the email', async () => {
+    useAuthStore.setState({ team: null, error: null });
+    window.history.pushState(null, '', '/?mode=signIn&oobCode=no-account');
+    vi.mocked(completeEmailLink).mockResolvedValue('no-account' as never);
+
+    renderHook(() => useEmailLinkSignIn());
+
+    await vi.waitFor(() => expect(useAuthStore.getState().error).toMatch(/no team has saved this email/i));
+  });
+});

@@ -23,6 +23,7 @@ import { joinErrorMessage, joinTeamWithCode } from '../../services/team.service'
 import { applyTenantTheme } from '../../services/tenant.service';
 import { CONSENT_VERSION } from '../../../shared/consent';
 import { sendEmailLink } from '../../services/emailLink';
+import { EmailSignIn } from './EmailSignIn';
 import { LegalModal } from '../../components/legal/LegalModal';
 import { TermsOfService } from '../../components/legal/TermsOfService';
 import { PrivacyPolicy } from '../../components/legal/PrivacyPolicy';
@@ -591,8 +592,9 @@ export function TeamCodeLogin({ initialCode }: { initialCode?: string } = {}) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.5 }}
-          className="mt-6 text-center text-sm text-gray-600 dark:text-gray-400"
+          className="mt-6 text-center text-sm text-gray-600 dark:text-gray-400 space-y-4"
         >
+          <EmailSignIn />
           <p>Need help? Contact your event organizer</p>
         </m.div>
       </div>

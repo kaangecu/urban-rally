@@ -429,9 +429,10 @@ body {
 .ur-marker--done { color: var(--ur-progress-text); }
 .ur-marker--done .ur-marker__shape { background: var(--ur-surface); }
 .ur-marker--done::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ur-progress); border-radius: var(--radius-pill); transform: scale(0.72); }
-.ur-marker--locked { color: var(--ur-text-faint); }
-.ur-marker--locked .ur-marker__shape { background: var(--ur-surface-raised); }
-.ur-marker--locked::after { content: ""; position: absolute; inset: 0; border: 2px dashed var(--ur-line-strong); border-radius: var(--radius-pill); transform: scale(0.72); }
+.ur-marker--locked, .ur-marker--expired { color: var(--ur-text-faint); }
+.ur-marker--locked .ur-marker__shape, .ur-marker--expired .ur-marker__shape { background: var(--ur-surface-raised); }
+.ur-marker--locked::after,
+.ur-marker--expired::after { content: ""; position: absolute; inset: 0; border: 2px dashed var(--ur-line-strong); border-radius: var(--radius-pill); transform: scale(0.72); }
 .ur-marker--selected { color: var(--ur-on-accent); }
 .ur-marker--selected .ur-marker__shape { background: var(--ur-accent); }
 .ur-marker--selected::before { content: ""; position: absolute; inset: -5px; border: 2px solid var(--ur-accent); border-radius: var(--radius-pill); box-shadow: var(--ur-glow-accent); animation: none; }

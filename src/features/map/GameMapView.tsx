@@ -98,10 +98,13 @@ const TaskMarker = memo(function TaskMarker({ task, state, selected }: TaskMarke
   );
 });
 
-function TaskPeek({ task, completed, onClose }: { task: Task | null; completed: boolean; onClose: () => void }) {
-  const setSelectedTask = useTaskStore((state) => state.setSelectedTask);
+export function TaskPeek({ task, state, onClose }: { task: Task | null; state: MarkerState; onClose: () => void }) {
+  const setSelectedTask = useTaskStore((store) => store.setSelectedTask);
   if (!task) return null;
   const { label, Icon } = getTaskTypeInfo(task.type);
+  const completed = state === 'done';
+  // Expired or not unlocked yet: the server would refuse it, so it can't be started from here
+  const closed = state === 'expired' || state === 'locked';
 
   return (
     <Sheet
@@ -111,6 +114,7 @@ function TaskPeek({ task, completed, onClose }: { task: Task | null; completed: 
       footer={
         <Button
           block
+          disabled={closed}
           onClick={() => {
             onClose();
             setSelectedTask(task);
@@ -130,6 +134,7 @@ function TaskPeek({ task, completed, onClose }: { task: Task | null; completed: 
           )}
         </div>
         {task.description && <p className="line-clamp-3">{task.description}</p>}
+        {closed && <p className="text-text-muted">{state === 'expired' ? 'This task has expired.' : 'This task opens later.'}</p>}
       </div>
     </Sheet>
   );
@@ -168,6 +173,8 @@ export function GameMapView() {
   const tasksWithLocation = tasks.filter((task) => task.coordinates);
   const isCompleted = (task: Task) => team?.completedTaskIds.includes(task.id) ?? false;
   const selectedTask = tasksWithLocation.find((task) => task.id === selectedMarkerId) ?? null;
+  const eventEnd = event?.endDate instanceof Date ? event.endDate : undefined;
+  const markerState = (task: Task) => getMarkerState(task, { completed: isCompleted(task), userLocation, eventEnd });
 
   return (
     <div className="h-full relative">
@@ -183,7 +190,7 @@ export function GameMapView() {
           <TaskMarker
             key={task.id}
             task={task}
-            state={getMarkerState(task, { completed: isCompleted(task), userLocation })}
+            state={markerState(task)}
             selected={task.id === selectedMarkerId}
           />
         ))}
@@ -201,7 +208,7 @@ export function GameMapView() {
 
       <TaskPeek
         task={selectedTask}
-        completed={selectedTask ? isCompleted(selectedTask) : false}
+        state={selectedTask ? markerState(selectedTask) : 'open'}
         onClose={() => setSelectedMarkerId(null)}
       />
     </div>

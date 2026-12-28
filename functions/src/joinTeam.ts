@@ -3,6 +3,8 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { CONSENT_VERSION } from '../../shared/consent';
 import { memberConverter } from '../../shared/converters';
+import { normalizeJoinCode } from '../../shared/joinCode';
+import { syncTeamClaims } from './claims';
 import { rushMinInstances } from './options';
 import type { Event, Member, Team, Tenant } from '../../shared/schema';
 
@@ -30,7 +32,7 @@ const refuse = (reason: Reason, message: string) => new HttpsError('failed-preco
 
 function parseRequest(data: unknown): JoinTeamRequest {
   const { code, displayName, consentVersion } = (data ?? {}) as Partial<Record<keyof JoinTeamRequest, unknown>>;
-  if (typeof code !== 'string' || !code.trim() || code.length > 32) {
+  if (typeof code !== 'string' || !normalizeJoinCode(code) || code.length > 32) {
     throw new HttpsError('invalid-argument', 'Enter your team code.');
   }
   if (typeof displayName !== 'string' || !displayName.trim() || displayName.trim().length > MAX_NAME_LENGTH) {
@@ -43,7 +45,7 @@ function parseRequest(data: unknown): JoinTeamRequest {
   if (consentVersion.trim() !== CONSENT_VERSION) {
     throw new HttpsError('invalid-argument', 'The terms have changed. Reload the app and accept them again.');
   }
-  return { code: code.trim().toUpperCase(), displayName: displayName.trim(), consentVersion: consentVersion.trim() };
+  return { code: normalizeJoinCode(code), displayName: displayName.trim(), consentVersion: consentVersion.trim() };
 }
 
 /**
@@ -90,22 +92,34 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances:
 
   const teamRef = lookup;
   const teamId = teamRef.id;
+  // The one-team record decides once the uid has been through joinTeam; the
+  // claim only counts for accounts made without it (seed data). A claim
+  // left over from an overlapping call can't lock the player out.
+  const record = (await attemptsRef.get()).data() ?? {};
+  const hasRecord = 'teamId' in record || 'leftTeamId' in record;
   const claims = (await auth.getUser(uid)).customClaims ?? {};
-  if (claims.teamId && claims.teamId !== teamId) {
+  if (!hasRecord && claims.teamId && claims.teamId !== teamId) {
     throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
   }
 
   const memberRef = teamRef.collection('members').doc(uid);
   const result = await db.runTransaction(async (tx) => {
     const team = (await tx.get(teamRef)).data() as Omit<Team, 'id'>;
+    // The code may have been regenerated since the lookup above
+    if (team.accessCode !== code) throw new HttpsError('not-found', 'No team has this code.');
     const result: JoinTeamResult = { teamId, tenantId: team.tenantId, eventId: team.eventId };
-
-    // Joining again is a no-op, so a retry after a lost response is safe
-    if ((await tx.get(memberRef)).exists) return result;
 
     // The claims check above can't see a join to another team that is still
     // running, so the uid's team is also kept here, inside the transaction
     const joinedTeamId = (await tx.get(attemptsRef)).get('teamId') as string | undefined;
+
+    // Joining again is a no-op, so a retry after a lost response is safe. The
+    // record is filled in if missing, so the claims below name this team.
+    if ((await tx.get(memberRef)).exists) {
+      if (!joinedTeamId) tx.set(attemptsRef, { teamId, leftTeamId: FieldValue.delete() }, { merge: true });
+      return result;
+    }
+
     if (joinedTeamId && joinedTeamId !== teamId) {
       throw refuse('already-on-team', 'You are already on another team. Ask an organiser to move you.');
     }
@@ -135,13 +149,13 @@ export const joinTeam = onCall<unknown, Promise<JoinTeamResult>>({ minInstances:
     };
     tx.create(memberRef, memberConverter.toFirestore(member));
     tx.update(teamRef, { memberCount: FieldValue.increment(1), updatedAt: now });
-    tx.set(attemptsRef, { teamId }, { merge: true });
+    tx.set(attemptsRef, { teamId, leftTeamId: FieldValue.delete() }, { merge: true });
     return result;
   });
 
   // Set every time, so a retry repairs a join whose claims write failed.
-  // Other claims (staff roles) are kept, so an organiser who joins a team to
-  // test doesn't lose staff access. eventId lets the rules hide other events.
-  await auth.setCustomUserClaims(uid, { ...claims, teamId: result.teamId, tenantId: result.tenantId, eventId: result.eventId });
+  // Staff roles are kept, so an organiser who joins a team to test doesn't
+  // lose staff access. eventId lets the rules hide other events.
+  await syncTeamClaims(uid);
   return result;
 });

@@ -1,6 +1,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { syncTeamClaims } from './claims';
 
 export interface LeaveTeamResult {
   left: boolean;
@@ -18,10 +19,8 @@ export const leaveTeam = onCall<unknown, Promise<LeaveTeamResult>>(async (reques
   }
   const uid = request.auth.uid;
   const db = getFirestore();
-  const auth = getAuth();
   const attemptsRef = db.doc(`joinAttempts/${uid}`);
-  const { teamId: claimTeamId, tenantId: _tenantId, eventId: _eventId, ...otherClaims } =
-    (await auth.getUser(uid)).customClaims ?? {};
+  const claimTeamId = (await getAuth().getUser(uid)).customClaims?.teamId as string | undefined;
 
   const left = await db.runTransaction(async (tx) => {
     const teamId = ((await tx.get(attemptsRef)).get('teamId') ?? claimTeamId) as string | undefined;
@@ -35,10 +34,11 @@ export const leaveTeam = onCall<unknown, Promise<LeaveTeamResult>>(async (reques
         tx.update(teamRef, { memberCount: FieldValue.increment(-1), updatedAt: new Date() });
       }
     }
-    tx.set(attemptsRef, { teamId: FieldValue.delete() }, { merge: true });
+    // leftTeamId tells submitTask that a token still naming this team is stale (#147)
+    tx.set(attemptsRef, { teamId: FieldValue.delete(), leftTeamId: teamId }, { merge: true });
     return member.exists;
   });
 
-  await auth.setCustomUserClaims(uid, otherClaims);
+  await syncTeamClaims(uid);
   return { left };
 });

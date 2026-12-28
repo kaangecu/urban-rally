@@ -135,11 +135,15 @@ export const submitTask = onCall<unknown, Promise<SubmitTaskResult>>({ minInstan
     ]);
     // The teamId claim lives until the token refreshes (up to an hour). After
     // moveMember the one-team record points elsewhere, so a token from before
-    // the move can't score for the old team. No record means an account
-    // made outside joinTeam (seed data), which keeps its claim.
+    // the move can't score for the old team, nor one from before leaveTeam
+    // (#147). No record means an account made outside joinTeam (seed data),
+    // which keeps its claim.
     const joinedTeamId = joined.get('teamId') as string | undefined;
     if (joinedTeamId && joinedTeamId !== teamId) {
       throw new HttpsError('permission-denied', 'You were moved to another team. Reopen the app to continue.');
+    }
+    if (!joinedTeamId && joined.get('leftTeamId')) {
+      throw new HttpsError('permission-denied', 'You left this team. Reopen the app to join again.');
     }
     // A rejected submission (F5) reopens the task, so it can be done again
     if (existing.exists && existing.get('status') !== 'rejected') {

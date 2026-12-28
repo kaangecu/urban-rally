@@ -21,6 +21,15 @@ export const addEmail = onCall(async (request) => {
   }
 
   const email = token.email.toLowerCase();
-  await getFirestore().doc(`teams/${teamId}/members/${uid}`).set({ email, updatedAt: new Date() }, { merge: true });
+  // update, not set: a token from before leaveTeam or moveMember must not
+  // create a member doc on the old team (#170)
+  try {
+    await getFirestore().doc(`teams/${teamId}/members/${uid}`).update({ email, updatedAt: new Date() });
+  } catch (error) {
+    if ((error as { code?: number }).code === 5) {
+      throw new HttpsError('failed-precondition', 'You are not on this team any more. Reopen the app.');
+    }
+    throw error;
+  }
   return { email };
 });

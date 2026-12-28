@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { completeEmailLink } from '../services/emailLink';
 import { useAuthStore } from '../store/authStore';
+import { useTaskStore } from '../store/taskStore';
+
+const SAVED = 'Your email is saved. A new sign-in link brings you back to this team on any phone.';
+const FAILED = 'Could not sign in with this link. Please try again.';
 
 const MESSAGES = {
   expired: 'This sign-in link has expired or was already used. Ask for a new one from the game.',
@@ -8,6 +12,15 @@ const MESSAGES = {
   'email-in-use': 'This email already belongs to another player account, so it was not added to this one.',
   'other-device': 'Open this link on the phone you play on, in the same app you play in. That saves your email to your team.',
 } as const;
+
+/**
+ * In the game (the link was opened on the phone that plays) the result shows
+ * as a notice; on the join screen it shows with the form, which reads authStore.error.
+ */
+function show(message: string, tone: 'success' | 'danger') {
+  if (useAuthStore.getState().team) useTaskStore.getState().setNotice(message, tone);
+  else if (tone === 'danger') useAuthStore.getState().setError(message);
+}
 
 // A link's code works once, so React's StrictMode double effect must not use it twice
 let handledHref: string | null = null;
@@ -26,13 +39,14 @@ export function useEmailLinkSignIn() {
         if (result === 'none') return;
         // Drop the one-time code from the address bar
         window.history.replaceState(null, '', window.location.pathname);
+        if (result === 'saved') show(SAVED, 'success');
         if (result === 'expired' || result === 'wrong-email' || result === 'email-in-use' || result === 'other-device') {
-          useAuthStore.getState().setError(MESSAGES[result]);
+          show(MESSAGES[result], 'danger');
         }
       })
       .catch((error) => {
         console.error('[useEmailLinkSignIn]', error);
-        useAuthStore.getState().setError('Could not sign in with this link. Please try again.');
+        show(FAILED, 'danger');
       });
   }, []);
 }

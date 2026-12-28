@@ -74,10 +74,12 @@ export function EmailSignIn() {
           }}
           placeholder="e.g., alex@example.com"
           autoComplete="email"
+          // The button that opened the form is gone, so focus moves here
+          autoFocus
           aria-invalid={!!error}
           aria-describedby={messageId}
           className={`w-full px-4 py-3 text-base border-2 rounded-lg ${
-            error ? 'border-red-500' : 'border-gray-300 dark:border-gray-600 focus:border-blue-500'
+            error ? 'border-red-500 focus:border-red-600' : 'border-gray-300 dark:border-gray-600 focus:border-blue-500'
           } dark:bg-gray-700 dark:text-white`}
         />
       </div>

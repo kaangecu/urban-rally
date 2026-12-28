@@ -15,6 +15,8 @@ import { BottomNav } from './components/navigation/BottomNav';
 import { OfflineBanner } from './components/ui/OfflineBanner';
 import { applyTheme } from './utils/theme';
 
+const EVENT_RETRY_MS = 30_000;
+
 function App() {
   const { team, tenant } = useAuthStore();
   const { status, logout } = useAuthSession();
@@ -45,12 +47,18 @@ function App() {
   // The event's tasks, read once for every screen (a reload on /map needs them too)
   useEventTasks();
 
-  // The team's event (map area, start time, name), read once
+  // The team's event (map area, start time, name), read once, and again every
+  // half minute while that read hasn't landed (offline at start, a failed read)
   const event = useEventStore((state) => state.event);
   const loadEvent = useEventStore((state) => state.loadEvent);
+  const eventId = team?.eventId;
+  const eventLoaded = !!eventId && event?.id === eventId;
   useEffect(() => {
-    if (team?.eventId) void loadEvent(team.eventId);
-  }, [team?.eventId, loadEvent]);
+    if (!eventId || eventLoaded) return;
+    void loadEvent(eventId);
+    const retry = setInterval(() => void loadEvent(eventId), EVENT_RETRY_MS);
+    return () => clearInterval(retry);
+  }, [eventId, eventLoaded, loadEvent]);
 
   useEffect(() => {
     // Apply tenant theme if already logged in

@@ -83,6 +83,13 @@ describe('submission media', () => {
   });
 });
 
+// #169: an SVG can carry scripts, so it doesn't pass as a photo
+describe('photo types', () => {
+  test('an SVG is refused', async () => {
+    await assertFails(uploadBytes(ref(asPlayer(), SUBMISSION_A), photo, { contentType: 'image/svg+xml' }));
+  });
+});
+
 // #154: a rejected photo or video can be taken again, at the same path
 describe('redo after a rejection', () => {
   const newPhoto = new Uint8Array([0xff, 0xd8, 0x01]);

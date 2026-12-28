@@ -8,10 +8,24 @@ import {
   Timestamp,
   type FirestoreError
 } from 'firebase/firestore';
-import { getFirebaseFirestore } from './firebase.service';
+import { getIdTokenResult } from 'firebase/auth';
+import { getFirebaseAuth, getFirebaseFirestore } from './firebase.service';
 import type { GeoLocation, Task } from '../../shared/schema';
 import { taskConverter } from '../../shared/converters';
 import { calculateDistance } from '../utils/geo.utils';
+
+/** How far before "now" a task read asks for, so a slightly fast phone clock passes the rule */
+export const UNLOCK_MARGIN_MS = 5_000;
+
+// How far the phone clock runs ahead of the server's, once measured
+let phoneAheadMs = 0;
+
+async function measurePhoneClock(): Promise<void> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return;
+  const { issuedAtTime } = await getIdTokenResult(user, true);
+  phoneAheadMs = Math.max(0, Date.now() - new Date(issuedAtTime).getTime());
+}
 
 /**
  * Get all tasks for a specific event
@@ -26,19 +40,21 @@ export async function getTasksByEvent(
     const tasksRef = collection(db, 'tasks');
     
     // The rules only allow tasks of the player's event that have unlocked,
-    // so the query has to say so. The margin covers a phone clock that runs a
-    // little fast; a much faster clock gets one retry with a wider margin.
-    const unlockedBy = (marginMs: number) => query(
+    // so the query has to say so, by the server's clock. A phone clock that
+    // runs fast is refused once; the server time from a fresh ID token then
+    // tells how far ahead it is, for this read and the next ones.
+    const unlockedBy = () => query(
       tasksRef,
       where('tenantId', '==', tenantId),
       where('eventId', '==', eventId),
       where('isActive', '==', true),
-      where('unlockAt', '<=', Timestamp.fromMillis(Date.now() - marginMs))
+      where('unlockAt', '<=', Timestamp.fromMillis(Date.now() - phoneAheadMs - UNLOCK_MARGIN_MS))
     );
 
-    const snapshot = await getDocs(unlockedBy(60_000)).catch((error: FirestoreError) => {
+    const snapshot = await getDocs(unlockedBy()).catch(async (error: FirestoreError) => {
       if (error.code !== 'permission-denied') throw error;
-      return getDocs(unlockedBy(15 * 60_000));
+      await measurePhoneClock();
+      return getDocs(unlockedBy());
     });
     
     const tasks: Task[] = snapshot.docs.map((doc) => taskConverter.fromFirestore(doc.id, doc.data()));

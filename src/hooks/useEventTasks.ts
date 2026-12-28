@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useEventStore } from '../store/eventStore';
 import { useTaskStore } from '../store/taskStore';
-import { getTasksByEvent } from '../services/task.service';
+import { getTasksByEvent, UNLOCK_MARGIN_MS } from '../services/task.service';
 
-/** How often the tasks are read again while the app is open */
-export const TASK_REFRESH_MS = 5 * 60_000;
+/** How often the tasks are read again while the app is open, so a task shows about a minute after it unlocks */
+export const TASK_REFRESH_MS = 60_000;
 // Longest delay setTimeout takes; later start times are caught by the interval
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -14,8 +14,8 @@ const stillCurrent = (eventId: string) => useAuthStore.getState().team?.eventId 
 
 /**
  * Reads the team's event tasks: once per event (not on every team snapshot or
- * each time a screen opens again), then quietly again at the event start and
- * every few minutes while the app is visible, so new and unlocked tasks show
+ * each time a screen opens again), then quietly again just after the event start and
+ * every minute while the app is visible, so new and unlocked tasks show
  * up. Called in App, so a reload on /map has its markers without a visit to the
  * list first, and in the list, which also works on its own. A read already out
  * for the event is not started twice.
@@ -67,7 +67,8 @@ export function useEventTasks() {
     };
 
     const interval = setInterval(refresh, TASK_REFRESH_MS);
-    const untilStart = startDate instanceof Date ? startDate.getTime() - Date.now() : 0;
+    // Just after the start, so the read's margin no longer leaves out the tasks that unlock at it
+    const untilStart = startDate instanceof Date ? startDate.getTime() + UNLOCK_MARGIN_MS + 1_000 - Date.now() : 0;
     const atStart = untilStart > 0 && untilStart <= MAX_TIMEOUT_MS ? setTimeout(refresh, untilStart) : undefined;
     return () => {
       clearInterval(interval);

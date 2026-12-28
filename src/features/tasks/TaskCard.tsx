@@ -12,13 +12,15 @@ import { getTaskTypeInfo } from '../../utils/taskTypes';
 interface TaskCardProps {
   task: Task;
   isCompleted: boolean;
+  /** What the task earned, when it is done */
+  earnedPoints?: number;
   /** Metres from the player, when their location is known */
   distance?: number;
 }
 
 const DIFFICULTY_LEVEL = { easy: 1, medium: 2, hard: 3 } as const;
 
-export function TaskCard({ task, isCompleted, distance }: TaskCardProps) {
+export function TaskCard({ task, isCompleted, earnedPoints = task.points, distance }: TaskCardProps) {
   const { setSelectedTask } = useTaskStore();
   const [imageError, setImageError] = useState(false);
   const { label, Icon } = getTaskTypeInfo(task.type);
@@ -52,7 +54,7 @@ export function TaskCard({ task, isCompleted, distance }: TaskCardProps) {
         <div className="flex flex-wrap items-center gap-2">
           {task.difficulty && <DifficultyMeter level={DIFFICULTY_LEVEL[task.difficulty]} />}
           {isCompleted ? (
-            <Badge variant="done" Icon={Check}>{formatPoints(task.points)} earned</Badge>
+            <Badge variant="done" Icon={Check}>{formatPoints(earnedPoints)} earned</Badge>
           ) : (
             <Badge variant="points">{formatPoints(task.points, { signed: true })}</Badge>
           )}

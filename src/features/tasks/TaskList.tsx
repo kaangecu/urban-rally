@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useEventStore } from '../../store/eventStore';
 import { useTaskStore } from '../../store/taskStore';
-import { getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats } from '../../services/task.service';
+import { getAvailableTasks, getIncompleteTasks, getCompletedTasks, sortTasks, getTaskStats, pointsEarned } from '../../services/task.service';
 import { useMapStore } from '../../store/mapStore';
 import { useTrackUserLocation } from '../../hooks/useTrackUserLocation';
 import { useEventTasks } from '../../hooks/useEventTasks';
@@ -60,7 +60,7 @@ export function TaskList() {
 
   const stats = useMemo(() => {
     if (!team) return null;
-    return getTaskStats(tasks, team.completedTaskIds);
+    return getTaskStats(tasks, team.completedTaskIds, team.taskPoints);
   }, [tasks, team]);
 
   if (!team || !tenant) {
@@ -143,6 +143,7 @@ export function TaskList() {
               <TaskCard
                 task={task}
                 isCompleted={team.completedTaskIds.includes(task.id)}
+                earnedPoints={pointsEarned(team, task)}
                 distance={userLocation && task.coordinates ? calculateDistance(userLocation, task.coordinates) : undefined}
               />
             </li>

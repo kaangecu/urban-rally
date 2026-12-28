@@ -9,7 +9,7 @@ import {
   type FirestoreError
 } from 'firebase/firestore';
 import { getFirebaseFirestore } from './firebase.service';
-import type { GeoLocation, Task } from '../../shared/schema';
+import type { GeoLocation, Task, Team } from '../../shared/schema';
 import { taskConverter } from '../../shared/converters';
 import { calculateDistance } from '../utils/geo.utils';
 
@@ -158,16 +158,21 @@ export function sortTasks(
   }
 }
 
+/** What a completed task earned the team (less than its points after a forgiven quiz typo) */
+export function pointsEarned(team: Pick<Team, 'taskPoints'>, task: Task): number {
+  return team.taskPoints?.[task.id] ?? task.points;
+}
+
 /**
  * Calculate task statistics
  */
-export function getTaskStats(tasks: Task[], completedTaskIds: string[]) {
+export function getTaskStats(tasks: Task[], completedTaskIds: string[], taskPoints?: Team['taskPoints']) {
   const available = getAvailableTasks(tasks);
   const incomplete = getIncompleteTasks(available, completedTaskIds);
   const completed = getCompletedTasks(tasks, completedTaskIds);
   
   const totalPoints = tasks.reduce((sum, task) => sum + task.points, 0);
-  const earnedPoints = completed.reduce((sum, task) => sum + task.points, 0);
+  const earnedPoints = completed.reduce((sum, task) => sum + pointsEarned({ taskPoints }, task), 0);
   
   return {
     total: tasks.length,

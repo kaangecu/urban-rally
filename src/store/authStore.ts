@@ -65,6 +65,7 @@ export const useAuthStore = create<AuthState>()(
               ...state.team,
               score: state.team.score + points,
               completedTaskIds: [...state.team.completedTaskIds, taskId],
+              taskPoints: { ...state.team.taskPoints, [taskId]: points },
             },
           };
         }),

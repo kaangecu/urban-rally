@@ -236,3 +236,12 @@ describe('submitTask', () => {
     expect((await team(teamId)).score).toBe(0);
   });
 });
+
+describe('submitTask: points per task (#168)', () => {
+  it('saves what each task earned on the team, also after a forgiven typo', async () => {
+    const { teamId, idToken } = await member();
+    const response = await submit({ taskId: 'submit-quiz', answer: 'Spre' }, idToken);
+    expect(response.body.result).toMatchObject({ outcome: 'completed', pointsAwarded: 14, isFuzzyMatch: true });
+    expect((await team(teamId)).taskPoints).toEqual({ 'submit-quiz': 14 });
+  });
+});

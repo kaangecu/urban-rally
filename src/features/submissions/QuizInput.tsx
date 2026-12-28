@@ -3,6 +3,7 @@ import { Check, Lightbulb, XCircle } from 'lucide-react';
 import { showCharCounter } from '../../utils/messages';
 import { Button } from '../../components/ui/Button';
 import { Sheet } from '../../components/ui/Sheet';
+import { MAX_QUIZ_ANSWER_LENGTH } from '../../../shared/quizValidation';
 
 interface QuizInputProps {
   question: string;
@@ -30,7 +31,7 @@ export const QuizInput: React.FC<QuizInputProps> = ({
   hint,
   onSubmit,
   onCancel,
-  maxLength = 500,
+  maxLength = MAX_QUIZ_ANSWER_LENGTH,
   attemptsLeft,
   wrongAnswers = [],
   failed = false,
@@ -44,8 +45,8 @@ export const QuizInput: React.FC<QuizInputProps> = ({
     if (type === 'multiple-choice') {
       if (selectedOption) onSubmit(selectedOption);
     } else if (type === 'number') {
-      const numAnswer = parseFloat(answer.trim());
-      if (!isNaN(numAnswer)) onSubmit(numAnswer);
+      // Sent as typed: the server reads "1.000", "3,5" and "368 m"
+      if (/\d/.test(answer)) onSubmit(answer.trim());
     } else if (answer.trim()) {
       onSubmit(answer.trim());
     }
@@ -55,7 +56,7 @@ export const QuizInput: React.FC<QuizInputProps> = ({
     type === 'multiple-choice'
       ? selectedOption !== ''
       : type === 'number'
-        ? !isNaN(parseFloat(answer))
+        ? /\d/.test(answer)
         : answer.trim().length > 0;
   const remainingChars = maxLength - answer.length;
   const missed = wrongAnswers.length > 0;
@@ -160,10 +161,11 @@ export const QuizInput: React.FC<QuizInputProps> = ({
           <div className="flex flex-col gap-2">
             {type === 'number' ? (
               <input
-                type="number"
+                type="text"
                 inputMode="decimal"
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
+                maxLength={maxLength}
                 aria-labelledby={questionId}
                 aria-describedby={ruleId}
                 className="w-full min-h-control-lg px-4 rounded-control bg-surface border border-line-strong text-text"

@@ -10,6 +10,7 @@ import { useTaskStore } from '../../store/taskStore';
 import { useAuthStore } from '../../store/authStore';
 import type { Task } from '../../../shared/schema';
 import { formatPoints } from '../../utils/format';
+import { pointsEarned } from '../../services/task.service';
 import { getTaskTypeInfo } from '../../utils/taskTypes';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -100,6 +101,7 @@ const TaskMarker = memo(function TaskMarker({ task, state, selected }: TaskMarke
 
 function TaskPeek({ task, completed, onClose }: { task: Task | null; completed: boolean; onClose: () => void }) {
   const setSelectedTask = useTaskStore((state) => state.setSelectedTask);
+  const team = useAuthStore((state) => state.team);
   if (!task) return null;
   const { label, Icon } = getTaskTypeInfo(task.type);
 
@@ -124,7 +126,7 @@ function TaskPeek({ task, completed, onClose }: { task: Task | null; completed: 
         <div className="flex flex-wrap items-center gap-2">
           <TaskTypeTag label={label} Icon={Icon} sponsored={!!task.sponsorName} />
           {completed ? (
-            <Badge variant="done">{formatPoints(task.points)} earned</Badge>
+            <Badge variant="done">{formatPoints(team ? pointsEarned(team, task) : task.points)} earned</Badge>
           ) : (
             <Badge variant="points">{formatPoints(task.points, { signed: true })}</Badge>
           )}

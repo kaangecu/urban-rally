@@ -236,3 +236,28 @@ describe('submitTask', () => {
     expect((await team(teamId)).score).toBe(0);
   });
 });
+
+// #160: a check-in keeps its photo as proof, linked like a photo task's
+describe('submitTask check-in photo', () => {
+  it('stores the mediaPath of the photo a check-in uploaded', async () => {
+    const { teamId, idToken } = await member();
+    const path = `submissions/${TENANT}/submit-event/${teamId}/submit-gps`;
+    await getStorage(app).bucket(BUCKET).file(path).save(Buffer.from('jpeg'), { contentType: 'image/jpeg' });
+
+    const response = await submit({ taskId: 'submit-gps', location: BERLIN }, idToken);
+
+    expect(response.body.result?.outcome).toBe('completed');
+    const submission = (await db.doc(`submissions/${teamId}_submit-gps`).get()).data()!;
+    expect(submission.mediaPath).toBe(path);
+  });
+
+  it('still completes a check-in without a photo, and stores no mediaPath', async () => {
+    const { teamId, idToken } = await member();
+
+    const response = await submit({ taskId: 'submit-gps', location: BERLIN }, idToken);
+
+    expect(response.body.result?.outcome).toBe('completed');
+    const submission = (await db.doc(`submissions/${teamId}_submit-gps`).get()).data()!;
+    expect(submission.mediaPath).toBeUndefined();
+  });
+});

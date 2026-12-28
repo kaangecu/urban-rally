@@ -164,6 +164,8 @@ export function TaskDetail() {
         <TaskSubmission
           task={task}
           onSent={(points) => {
+            // An upload that lands after logout must not score or confirm for the next team
+            if (useAuthStore.getState().team?.id !== team?.id) return;
             recordCompletion(task.id, points ?? 0);
             setNotice(
               points === null
@@ -176,7 +178,9 @@ export function TaskDetail() {
             setIsSubmitting(false);
             if (useTaskStore.getState().selectedTask?.id === task.id) setSelectedTask(null);
           }}
-          onSendFailed={() => setNotice(`“${task.title}” wasn't sent. Open it and try again.`, 'danger')}
+          onSendFailed={() => {
+            if (useAuthStore.getState().team?.id === team?.id) setNotice(`“${task.title}” wasn't sent. Open it and try again.`, 'danger');
+          }}
           onCancel={() => setIsSubmitting(false)}
         />
       )}
